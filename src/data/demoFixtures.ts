@@ -11,7 +11,6 @@ import type {
   SimulationScenario,
   StopPassageEvent,
   Sumo72DArchive,
-  TeamMember,
   VehicleAsset,
   VehicleBlock,
   VehicleObservation,
@@ -172,11 +171,8 @@ export const INITIAL_INCIDENTS: IncidentItem[] = [
     detectedAtSec: 8 * 3600 + 14 * 60,
     metricSummary: 'Retard +7m45s · Occupation 94 % · Intervalle mesuré 3m20s avec BUS-108 (cible 8m00s)',
     thresholdRule: 'Seuil observé : retard > 7 min et intervalle commun < 45 % de la cible',
-    publicMessageFr: 'Ligne L139 vers Casa-Voyageurs : temps d’attente perturbés suite à une forte affluence secteur Maârif.',
-    publicMessageAr: 'الخط 139 نحو محطة المسافرين: اضطراب في أوقات الانتظار بسبب الاكتظاظ في حي المعاريف.',
-    publicPublished: true,
     notes: [
-      { id: 'n1', author: 'K. Benali', role: 'Régulateur', time: '08:15', text: 'Congestion observée sur Bd Zerktouni / Twin Center. Retenue non activée (mode fixe).' },
+      { id: 'n1', author: 'Poste régulation', time: '08:15', text: 'Congestion observée sur Bd Zerktouni / Twin Center. Retenue non activée (mode fixe).' },
     ],
   },
   {
@@ -195,9 +191,6 @@ export const INITIAL_INCIDENTS: IncidentItem[] = [
     detectedAtSec: 8 * 3600 + 16 * 60,
     metricSummary: 'Modèle XGBoost consultatif suspendu (âge dernière obs. 22 s / seuil fraîcheur dégradé)',
     thresholdRule: 'Le suivi AVL de la position reste actif ; les ETA sont affichés comme Indisponibles',
-    publicMessageFr: 'Ligne L082 : horaires estimés momentanément indisponibles pour une course vers Place Mohammed V.',
-    publicMessageAr: 'الخط 082: التوقيت التقديري غير متوفر مؤقتاً لإحدى الرحلات نحو ساحة محمد الخامس.',
-    publicPublished: false,
     notes: [],
   },
   {
@@ -216,9 +209,6 @@ export const INITIAL_INCIDENTS: IncidentItem[] = [
     detectedAtSec: 8 * 3600 + 17 * 60,
     metricSummary: 'Risque estimé : écart +3m30s susceptible d’élargir l’intervalle à 13m30s (cible 10m)',
     thresholdRule: 'Indicateur prédictif consultatif — à confirmer par passage effectif à Gare Casa-Voyageurs',
-    publicMessageFr: 'Ligne L033 : ralentissements possibles secteur Roches Noires.',
-    publicMessageAr: 'الخط 033: تباطؤ محتمل في حركة السير بقطاع الصخور السوداء.',
-    publicPublished: false,
     notes: [],
   },
 ];
@@ -523,14 +513,6 @@ export function buildReplayObservations(): VehicleObservation[] {
   return obs;
 }
 
-export const TEAM_MEMBERS: TeamMember[] = [
-  { id: 'USR-01', name: 'Sami Chane', email: 's.chane@casatransit.acad', role: 'admin', department: 'Direction systèmes & recherche', status: 'active', lastActive: 'Aujourd’hui 08:15' },
-  { id: 'USR-02', name: 'Nadia El Idrissi', email: 'n.elidrissi@casatransit.acad', role: 'planner', department: 'Bureau des horaires & graphicage', status: 'active', lastActive: 'Aujourd’hui 07:50' },
-  { id: 'USR-03', name: 'Karim Benali', email: 'k.benali@casatransit.acad', role: 'dispatcher', department: 'Poste de régulation centrale', status: 'active', lastActive: 'Aujourd’hui 08:17' },
-  { id: 'USR-04', name: 'Yasmine Tazi', email: 'y.tazi@casatransit.acad', role: 'ops_manager', department: 'Exploitation réseau', status: 'active', lastActive: 'Hier 18:20' },
-  { id: 'USR-05', name: 'Omar Berrada', email: 'o.berrada@casatransit.acad', role: 'planner', department: 'Études offre & GTFS', status: 'invited', lastActive: 'Invitation envoyée' },
-];
-
 export const MODEL_REGISTRY: ModelRegistryItem[] = [
   {
     id: 'MDL-XGB-NEXT',
@@ -557,7 +539,7 @@ export const MODEL_REGISTRY: ModelRegistryItem[] = [
 ];
 
 export const INITIAL_AUDIT_LOG: AuditLogEntry[] = [
-  { id: 'AUD-1', timestamp: '08:16:12', actor: 'K. Benali', role: 'dispatcher', action: 'Acquittement alerte INC-2026-042', target: 'BUS-105', outcome: 'local_only' },
-  { id: 'AUD-2', timestamp: '07:50:04', actor: 'N. El Idrissi', role: 'planner', action: 'Sauvegarde brouillon v2.5-BROUILLON rev-148', target: 'PLAN-2026-DRAFT', outcome: 'local_only' },
-  { id: 'AUD-3', timestamp: '07:32:19', actor: 'K. Benali', role: 'dispatcher', action: 'Tentative publication plan v2.4-PROD', target: 'PLAN-2026-PROD', outcome: 'denied_demo' },
+  { id: 'AUD-1', timestamp: '08:16:12', actor: 'Poste régulation', action: 'Acquittement alerte INC-2026-042', target: 'BUS-105', outcome: 'local_only' },
+  { id: 'AUD-2', timestamp: '07:50:04', actor: 'Bureau horaires', action: 'Sauvegarde brouillon v2.5-BROUILLON rev-148', target: 'PLAN-2026-DRAFT', outcome: 'local_only' },
+  { id: 'AUD-3', timestamp: '07:32:19', actor: 'Validation locale', action: 'Publication plan v2.4-PROD', target: 'PLAN-2026-PROD', outcome: 'validated' },
 ];

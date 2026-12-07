@@ -109,11 +109,29 @@ export const MAP_STYLES: MapStyleOption[] = [
   },
 ];
 
-export type RouteCode = keyof typeof CT_COLORS.routes;
+export type RouteCode = string;
 
-export function getRouteColor(lineCode: string): string {
+export function getRouteColor(lineCode: string, gtfsColorHex?: string | null): string {
+  if (gtfsColorHex && /^#[0-9A-Fa-f]{6}$/.test(gtfsColorHex)) {
+    // Guard against near-white GTFS colors on light map/table surfaces
+    const r = Number.parseInt(gtfsColorHex.slice(1, 3), 16);
+    const g = Number.parseInt(gtfsColorHex.slice(3, 5), 16);
+    const b = Number.parseInt(gtfsColorHex.slice(5, 7), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    if (lum < 0.88) return gtfsColorHex;
+  }
   if (lineCode === 'L033') return CT_COLORS.routes.L033;
   if (lineCode === 'L082') return CT_COLORS.routes.L082;
   if (lineCode === 'L139') return CT_COLORS.routes.L139;
-  return CT_COLORS.semantic.unknown;
+  return '#2872AB';
 }
+
+export function getContrastTextColor(bgHex: string): string {
+  if (!/^#[0-9A-Fa-f]{6}$/.test(bgHex)) return '#FFFFFF';
+  const r = Number.parseInt(bgHex.slice(1, 3), 16);
+  const g = Number.parseInt(bgHex.slice(3, 5), 16);
+  const b = Number.parseInt(bgHex.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#1C2126' : '#FFFFFF';
+}
+

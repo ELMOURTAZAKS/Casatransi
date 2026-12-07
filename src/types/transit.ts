@@ -1,7 +1,8 @@
-export type StaffRole = 'admin' | 'planner' | 'dispatcher' | 'ops_manager';
+export type RouteCode = string;
 
 export type WorkspaceSection =
   | 'overview'
+  | 'lines'
   | 'control'
   | 'incidents'
   | 'network'
@@ -11,13 +12,13 @@ export type WorkspaceSection =
   | 'simlab'
   | 'replay'
   | 'performance'
-  | 'admin'
-  | 'public';
+  | 'admin';
 
 export type OperationalStatus = 'normal' | 'warning' | 'critical' | 'unknown';
 
 export type DataSourceKind =
   | 'scheduled'
+  | 'scheduled_gtfs'
   | 'observed_sim'
   | 'predicted_xgb'
   | 'candidate_plan'
@@ -153,10 +154,7 @@ export interface IncidentItem {
   detectedAtSec: number;
   metricSummary: string;
   thresholdRule: string;
-  publicMessageFr: string;
-  publicMessageAr: string;
-  publicPublished: boolean;
-  notes: { id: string; author: string; role: string; time: string; text: string }[];
+  notes: { id: string; author: string; time: string; text: string }[];
 }
 
 export interface VehicleBlock {
@@ -275,16 +273,6 @@ export interface ReplayRunMeta {
   }[];
 }
 
-export interface TeamMember {
-  id: string;
-  name: string;
-  email: string;
-  role: StaffRole;
-  department: string;
-  status: 'active' | 'invited';
-  lastActive: string;
-}
-
 export interface ModelRegistryItem {
   id: string;
   name: string;
@@ -301,8 +289,7 @@ export interface AuditLogEntry {
   id: string;
   timestamp: string;
   actor: string;
-  role: StaffRole;
   action: string;
   target: string;
-  outcome: 'allowed' | 'denied_demo' | 'local_only';
+  outcome: 'local_only' | 'validated';
 }

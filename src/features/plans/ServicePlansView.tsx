@@ -23,7 +23,6 @@ export const ServicePlansView: React.FC = () => {
     updatePlanHeadwayTarget,
     submitPlanApproval,
     patterns,
-    rolePreview,
   } = useTransitStore();
 
   const [tab, setTab] = useState<PlanTab>('blocks');
@@ -181,7 +180,6 @@ export const ServicePlansView: React.FC = () => {
           <PlanValidationApproval
             mode="validation"
             plan={activePlan}
-            rolePreview={rolePreview}
             onApprove={() => submitPlanApproval(activePlan.id)}
           />
         )}
@@ -189,7 +187,6 @@ export const ServicePlansView: React.FC = () => {
           <PlanValidationApproval
             mode="approval"
             plan={activePlan}
-            rolePreview={rolePreview}
             onApprove={() => submitPlanApproval(activePlan.id)}
           />
         )}

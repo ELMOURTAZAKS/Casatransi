@@ -13,8 +13,8 @@ import {
   RotateCcw,
   Route,
   ShieldCheck,
-  Smartphone,
   TriangleAlert,
+  Waypoints,
   Workflow,
 } from 'lucide-react';
 import { CasaTransitLogo } from '../../design-system/components/CasaTransitLogo';
@@ -22,7 +22,7 @@ import { CT_MOTION } from '../../design-system/tokens';
 import { DEMO_SERVICE_DAY } from '../../data/demoFixtures';
 import { formatSecondsToHMS } from '../../lib/timeFormat';
 import { useTransitStore } from '../../store/useTransitStore';
-import type { StaffRole, WorkspaceSection } from '../../types/transit';
+import type { WorkspaceSection } from '../../types/transit';
 
 interface NavGroup {
   groupLabel: string;
@@ -33,13 +33,6 @@ interface NavGroup {
     badgeCount?: number;
   }[];
 }
-
-const ROLE_OPTIONS: { value: StaffRole; label: string }[] = [
-  { value: 'dispatcher', label: 'Régulateur' },
-  { value: 'planner', label: 'Planificateur' },
-  { value: 'ops_manager', label: 'Resp. exploitation' },
-  { value: 'admin', label: 'Administrateur' },
-];
 
 const RUN_CONTEXT_SECTIONS = new Set<WorkspaceSection>([
   'overview',
@@ -58,10 +51,9 @@ export const StaffShell: React.FC<StaffShellProps> = ({ children }) => {
   const {
     activeSection,
     setActiveSection,
+    setSelectedLineCode,
     railCollapsed,
     toggleRailCollapsed,
-    rolePreview,
-    setRolePreview,
     simClockSec,
     sessionActive,
     incidents,
@@ -77,6 +69,7 @@ export const StaffShell: React.FC<StaffShellProps> = ({ children }) => {
       groupLabel: 'Exploitation',
       items: [
         { id: 'overview', label: "Vue d'ensemble", icon: LayoutDashboard },
+        { id: 'lines', label: 'Lignes & Détails', icon: Waypoints },
         { id: 'control', label: 'Poste de contrôle', icon: RadioTower },
         {
           id: 'incidents',
@@ -171,7 +164,12 @@ export const StaffShell: React.FC<StaffShellProps> = ({ children }) => {
                     <li key={item.id} className="relative">
                       <button
                         type="button"
-                        onClick={() => setActiveSection(item.id)}
+                        onClick={() => {
+                          if (item.id === 'lines') {
+                            setSelectedLineCode(null);
+                          }
+                          setActiveSection(item.id);
+                        }}
                         title={item.label}
                         aria-label={item.label}
                         aria-current={active ? 'page' : undefined}
@@ -256,6 +254,16 @@ export const StaffShell: React.FC<StaffShellProps> = ({ children }) => {
               <h1 className="font-semibold text-[#20252A]">{activeMeta?.label ?? 'Poste de contrôle'}</h1>
             </div>
 
+            {activeSection === 'lines' && (
+              <div className="hidden lg:flex items-center gap-2 pl-4 border-l border-black/[0.08] text-[12px] text-[#626D71] whitespace-nowrap shrink-0">
+                <span className="font-mono-tabular text-[#20252A] font-medium">
+                  GTFS Casablanca · mdb-3463
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#286395] font-medium">62 lignes · Hors GPS</span>
+              </div>
+            )}
+
             {showRunContext && (
               <div className="hidden lg:flex items-center gap-2 pl-4 border-l border-black/[0.08] text-[12px] text-[#626D71] whitespace-nowrap shrink-0">
                 <span className="hidden 2xl:inline">{DEMO_SERVICE_DAY}</span>
@@ -275,27 +283,11 @@ export const StaffShell: React.FC<StaffShellProps> = ({ children }) => {
             )}
           </div>
 
-          {/* Right: Role preview, Reset, Public passenger link */}
+          {/* Right: Academic Prototype Tag & Reset */}
           <div className="flex items-center gap-2.5 shrink-0">
             <span className="hidden xl:inline text-[11px] font-medium text-[#626D71] pr-2 border-r border-black/[0.08] whitespace-nowrap">
               Prototype académique · Simulation
             </span>
-
-            <label className="flex items-center gap-1.5 text-[12px] text-[#626D71]">
-              <span className="hidden md:inline whitespace-nowrap">Rôle</span>
-              <select
-                aria-label="Aperçu rôle utilisateur"
-                value={rolePreview}
-                onChange={(e) => setRolePreview(e.target.value as StaffRole)}
-                className="h-8 rounded-[10px] border border-black/[0.1] bg-white px-2.5 text-[12px] font-medium text-[#20252A] focus:outline-none focus:border-[#20252A]"
-              >
-                {ROLE_OPTIONS.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </label>
 
             <button
               type="button"
@@ -306,15 +298,6 @@ export const StaffShell: React.FC<StaffShellProps> = ({ children }) => {
             >
               <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.85} />
               <span className="hidden md:inline">Réinitialiser</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSection('public')}
-              className="h-8 px-3.5 rounded-[10px] bg-[#F5C400] hover:bg-[#E2B500] text-[#1C2126] flex items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap transition-colors"
-            >
-              <Smartphone className="w-3.5 h-3.5" strokeWidth={1.85} />
-              <span>Espace Voyageur</span>
             </button>
           </div>
         </header>

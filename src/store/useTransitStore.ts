@@ -7,16 +7,16 @@ import type {
   AuditLogEntry,
   IncidentItem,
   OptimizationScenarioConfig,
+  RouteCode,
   RoutePattern,
   ServicePlan,
   SimulationScenario,
-  StaffRole,
   WorkspaceSection,
 } from '../types/transit';
 
 interface TransitStoreState {
   activeSection: WorkspaceSection;
-  rolePreview: StaffRole;
+  selectedLineCode: RouteCode | null;
   railCollapsed: boolean;
 
   // Simulation / Run context
@@ -44,13 +44,9 @@ interface TransitStoreState {
   optimizationConfig: OptimizationScenarioConfig;
   auditLog: AuditLogEntry[];
 
-  // Public passenger state
-  publicLang: 'fr' | 'ar';
-  publicFavStopIds: string[];
-
   // Actions
   setActiveSection: (section: WorkspaceSection) => void;
-  setRolePreview: (role: StaffRole) => void;
+  setSelectedLineCode: (lineCode: RouteCode | null) => void;
   toggleRailCollapsed: () => void;
   setSessionActive: (active: boolean) => void;
   setSimPlaying: (playing: boolean) => void;
@@ -81,55 +77,18 @@ interface TransitStoreState {
   // Incidents actions
   updateIncidentStatus: (incidentId: string, status: IncidentItem['status']) => void;
   addIncidentNote: (incidentId: string, text: string) => void;
-  toggleIncidentPublicAlert: (incidentId: string, published: boolean) => void;
 
   // SimLab actions
   setScenarioRunState: (scenarioId: string, runState: SimulationScenario['runState']) => void;
   stepSimScenarios: () => void;
 
-  // Public passenger actions
-  setPublicLang: (lang: 'fr' | 'ar') => void;
-  togglePublicFavStop: (stopId: string) => void;
-  resetPublicFavourites: () => void;
-
   // Global reset
   resetAllDemoData: () => void;
 }
 
-const FAV_STORAGE_KEY = 'casatransit_public_favs_v1';
-
-function loadSavedFavs(): string[] {
-  try {
-    if (typeof window === 'undefined') return ['STP-MR03', 'STP-CV04'];
-    const raw = window.localStorage.getItem(FAV_STORAGE_KEY);
-    if (!raw) return ['STP-MR03', 'STP-CV04'];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : ['STP-MR03', 'STP-CV04'];
-  } catch {
-    return ['STP-MR03', 'STP-CV04'];
-  }
-}
-
-function persistFavs(ids: string[]): void {
-  try {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify(ids));
-    }
-  } catch {
-    // ignore storage quota failures
-  }
-}
-
-const ROLE_LABELS: Record<StaffRole, string> = {
-  admin: 'Administrateur',
-  planner: 'Planificateur',
-  dispatcher: 'Régulateur',
-  ops_manager: 'Resp. exploitation',
-};
-
-export const useTransitStore = create<TransitStoreState>((set, get) => ({
-  activeSection: 'control',
-  rolePreview: 'dispatcher',
+export const useTransitStore = create<TransitStoreState>((set) => ({
+  activeSection: 'lines',
+  selectedLineCode: null,
   railCollapsed: false,
 
   sessionActive: true,
@@ -165,11 +124,8 @@ export const useTransitStore = create<TransitStoreState>((set, get) => ({
   },
   auditLog: transitMockAdapter.getInitialAuditLog(),
 
-  publicLang: 'fr',
-  publicFavStopIds: loadSavedFavs(),
-
   setActiveSection: (section) => set({ activeSection: section }),
-  setRolePreview: (role) => set({ rolePreview: role }),
+  setSelectedLineCode: (lineCode) => set({ selectedLineCode: lineCode }),
   toggleRailCollapsed: () => set((s) => ({ railCollapsed: !s.railCollapsed })),
   setSessionActive: (active) => set({ sessionActive: active }),
   setSimPlaying: (playing) => set({ simPlaying: playing }),
@@ -221,7 +177,7 @@ export const useTransitStore = create<TransitStoreState>((set, get) => ({
         status: 'draft',
         approvalState: 'not_submitted',
         updatedAt: '2026-12-06 08:18',
-        author: ROLE_LABELS[s.rolePreview],
+        author: 'Bureau horaires (local)',
       };
       return {
         servicePlans: [cloned, ...s.servicePlans],
@@ -312,28 +268,6 @@ export const useTransitStore = create<TransitStoreState>((set, get) => ({
     })),
 
   submitPlanApproval: (planId) => {
-    const state = get();
-    if (state.rolePreview === 'dispatcher') {
-      set((s) => ({
-        auditLog: [
-          {
-            id: `AUD-${Date.now()}`,
-            timestamp: '08:18:10',
-            actor: 'Aperçu Régulateur',
-            role: 'dispatcher',
-            action: `Tentative approbation ${planId}`,
-            target: planId,
-            outcome: 'denied_demo',
-          },
-          ...s.auditLog,
-        ],
-      }));
-      return {
-        ok: false,
-        reason: 'Rôle Régulateur non autorisé à approuver un plan de service (réservé Planificateur / Resp. exploitation / Admin).',
-      };
-    }
-
     set((s) => ({
       servicePlans: s.servicePlans.map((p) =>
         p.id === planId ? { ...p, approvalState: 'approved' } : p
@@ -342,9 +276,8 @@ export const useTransitStore = create<TransitStoreState>((set, get) => ({
         {
           id: `AUD-${Date.now()}`,
           timestamp: '08:18:12',
-          actor: ROLE_LABELS[s.rolePreview],
-          role: s.rolePreview,
-          action: `Approbation brouillon (aperçu local, run actif inchangé)`,
+          actor: 'Session locale',
+          action: 'Approbation brouillon (aperçu local, run actif inchangé)',
           target: planId,
           outcome: 'local_only',
         },
@@ -355,29 +288,31 @@ export const useTransitStore = create<TransitStoreState>((set, get) => ({
   },
 
   createCandidateDraftFromOpt: (config) => {
-    const state = get();
-    const base = state.servicePlans.find((p) => p.id === config.planId) ?? state.servicePlans[0];
-    const newId = `PLAN-OPT-${Date.now().toString().slice(-4)}`;
-    const candidate: ServicePlan = {
-      ...base,
-      id: newId,
-      name: `Candidat CP-SAT démo (${config.maxFleetVehicles} bus · L139 ${config.targetHeadwayL139}m)`,
-      version: 'v2.6-CANDIDAT',
-      revision: `rev-${150 + state.servicePlans.length}`,
-      status: 'draft',
-      approvalState: 'not_submitted',
-      updatedAt: '2026-12-06 08:18',
-      author: 'Optimisation (Démo CP-SAT)',
-      headwayTargetsMin: {
-        L033: config.targetHeadwayL033,
-        L082: config.targetHeadwayL082,
-        L139: config.targetHeadwayL139,
-      },
-    };
-    set((s) => ({
-      servicePlans: [candidate, ...s.servicePlans],
-      activePlanId: newId,
-    }));
+    let newId = `PLAN-OPT-${Date.now().toString().slice(-4)}`;
+    set((state) => {
+      const base = state.servicePlans.find((p) => p.id === config.planId) ?? state.servicePlans[0];
+      newId = `PLAN-OPT-${Date.now().toString().slice(-4)}`;
+      const candidate: ServicePlan = {
+        ...base,
+        id: newId,
+        name: `Candidat CP-SAT démo (${config.maxFleetVehicles} bus · L139 ${config.targetHeadwayL139}m)`,
+        version: 'v2.6-CANDIDAT',
+        revision: `rev-${150 + state.servicePlans.length}`,
+        status: 'draft',
+        approvalState: 'not_submitted',
+        updatedAt: '2026-12-06 08:18',
+        author: 'Optimisation (Démo CP-SAT)',
+        headwayTargetsMin: {
+          L033: config.targetHeadwayL033,
+          L082: config.targetHeadwayL082,
+          L139: config.targetHeadwayL139,
+        },
+      };
+      return {
+        servicePlans: [candidate, ...state.servicePlans],
+        activePlanId: newId,
+      };
+    });
     return newId;
   },
 
@@ -398,21 +333,13 @@ export const useTransitStore = create<TransitStoreState>((set, get) => ({
                 ...inc.notes,
                 {
                   id: `note-${Date.now()}`,
-                  author: ROLE_LABELS[s.rolePreview],
-                  role: ROLE_LABELS[s.rolePreview],
+                  author: 'Poste local',
                   time: '08:18',
                   text,
                 },
               ],
             }
           : inc
-      ),
-    })),
-
-  toggleIncidentPublicAlert: (incidentId, published) =>
-    set((s) => ({
-      incidents: s.incidents.map((inc) =>
-        inc.id === incidentId ? { ...inc, publicPublished: published } : inc
       ),
     })),
 
@@ -447,25 +374,7 @@ export const useTransitStore = create<TransitStoreState>((set, get) => ({
       }),
     })),
 
-  setPublicLang: (lang) => set({ publicLang: lang }),
-
-  togglePublicFavStop: (stopId) =>
-    set((s) => {
-      const exists = s.publicFavStopIds.includes(stopId);
-      const next = exists
-        ? s.publicFavStopIds.filter((id) => id !== stopId)
-        : [...s.publicFavStopIds, stopId];
-      persistFavs(next);
-      return { publicFavStopIds: next };
-    }),
-
-  resetPublicFavourites: () => {
-    persistFavs(['STP-MR03', 'STP-CV04']);
-    set({ publicFavStopIds: ['STP-MR03', 'STP-CV04'] });
-  },
-
   resetAllDemoData: () => {
-    persistFavs(['STP-MR03', 'STP-CV04']);
     set({
       sessionActive: true,
       simClockSec: DEFAULT_SIM_CLOCK_SEC,
@@ -477,7 +386,6 @@ export const useTransitStore = create<TransitStoreState>((set, get) => ({
       incidents: transitMockAdapter.getInitialIncidents(),
       simScenarios: transitMockAdapter.getInitialSimScenarios(),
       auditLog: transitMockAdapter.getInitialAuditLog(),
-      publicFavStopIds: ['STP-MR03', 'STP-CV04'],
     });
   },
 }));

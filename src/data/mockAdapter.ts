@@ -11,7 +11,6 @@ import {
   INITIAL_SIM_SCENARIOS,
   MODEL_REGISTRY,
   REPLAY_RUNS,
-  TEAM_MEMBERS,
 } from './demoFixtures';
 import type { RoutePattern } from '../types/transit';
 
@@ -32,7 +31,6 @@ export const transitMockAdapter = {
   getInitialSimScenarios: () => INITIAL_SIM_SCENARIOS,
   getReplayRuns: () => REPLAY_RUNS,
   getReplayObservations: () => buildReplayObservations(),
-  getTeamMembers: () => TEAM_MEMBERS,
   getModelRegistry: () => MODEL_REGISTRY,
   getInitialAuditLog: () => INITIAL_AUDIT_LOG,
 };

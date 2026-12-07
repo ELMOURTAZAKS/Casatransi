@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Lock, Megaphone, MessageSquarePlus, X } from 'lucide-react';
+import { Lock, MessageSquarePlus } from 'lucide-react';
 import { PageHeader } from '../../design-system/components/PageHeader';
 import { RouteTag } from '../../design-system/components/RouteTag';
 import { StatusBadge } from '../../design-system/components/StatusBadge';
@@ -12,13 +12,11 @@ export const IncidentsView: React.FC = () => {
     simClockSec,
     updateIncidentStatus,
     addIncidentNote,
-    toggleIncidentPublicAlert,
   } = useTransitStore();
 
   const [selectedId, setSelectedId] = useState<string>(incidents[0]?.id ?? '');
   const [filterEvidence, setFilterEvidence] = useState<'all' | 'observed' | 'forecast_risk'>('all');
   const [noteInput, setNoteInput] = useState('');
-  const [showPublicPreview, setShowPublicPreview] = useState(false);
 
   const filtered = useMemo(
     () =>
@@ -48,7 +46,7 @@ export const IncidentsView: React.FC = () => {
               {filtered.length} événement(s)
             </span>
             <span aria-hidden="true">·</span>
-            <span>Diffusion voyageurs locale démo</span>
+            <span>Suivi interne d’exploitation</span>
           </>
         }
         tabs={
@@ -193,18 +191,11 @@ export const IncidentsView: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Public Alert Preview Trigger & Disabled Field Commands */}
+                {/* Operational Constraints (No field actuation in prototype) */}
                 <div className="px-5 py-3.5 border-t border-black/[0.06] bg-black/[0.015] flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowPublicPreview(true)}
-                    className="h-9 px-3.5 rounded-[10px] bg-[#F5C400] hover:bg-[#E2B500] text-[#20252A] text-[12px] font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <Megaphone className="w-3.5 h-3.5" />
-                    <span>
-                      Aperçu alerte voyageurs ({selected.publicPublished ? 'Publiée démo' : 'Non publiée'})
-                    </span>
-                  </button>
+                  <span className="text-[11px] text-[#626D71]">
+                    Suivi opérationnel interne uniquement — aucune commande terrain automatique.
+                  </span>
 
                   <div className="flex items-center gap-2">
                     <button
@@ -264,9 +255,7 @@ export const IncidentsView: React.FC = () => {
                     {selected.notes.map((n) => (
                       <div key={n.id} className="px-5 py-3 text-[12px]">
                         <div className="flex items-center justify-between text-[#626D71] text-[11px]">
-                          <span className="font-semibold text-[#20252A]">
-                            {n.author} ({n.role})
-                          </span>
+                          <span className="font-semibold text-[#20252A]">{n.author}</span>
                           <span className="font-mono-tabular">{n.time}</span>
                         </div>
                         <p className="mt-1 text-[#20252A]">{n.text}</p>
@@ -284,60 +273,6 @@ export const IncidentsView: React.FC = () => {
         )}
       </div>
 
-      {/* Public Alert Preview Modal */}
-      {showPublicPreview && selected && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Aperçu publication alerte voyageurs"
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-lg ct-glass rounded-[18px] shadow-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-semibold text-[#20252A]">
-                Aperçu alerte Espace Voyageur (démo)
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowPublicPreview(false)}
-                className="p-1.5 rounded-[9px] hover:bg-black/[0.05]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="rounded-[12px] border border-[#ECCBA6] bg-[#FDF3E7]/90 p-3.5 space-y-2 text-[12px]">
-              <div>
-                <div className="text-[11px] font-semibold text-[#A85A16]">Français</div>
-                <div className="text-[#20252A] mt-0.5">{selected.publicMessageFr}</div>
-              </div>
-              <div dir="rtl" className="pt-2 border-t border-[#ECCBA6]/60 text-right">
-                <div className="text-[11px] font-semibold text-[#A85A16]">العربية</div>
-                <div className="text-[#20252A] mt-0.5">{selected.publicMessageAr}</div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-[11px] text-[#626D71]">
-                Diffusion locale uniquement dans l’Espace Voyageur.
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  toggleIncidentPublicAlert(selected.id, !selected.publicPublished);
-                  setShowPublicPreview(false);
-                }}
-                className="h-9 px-4 rounded-[10px] bg-[#F5C400] hover:bg-[#E2B500] text-[#20252A] text-[12px] font-semibold inline-flex items-center gap-1.5"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>
-                  {selected.publicPublished ? 'Retirer de l’Espace Voyageur' : 'Confirmer publication démo'}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

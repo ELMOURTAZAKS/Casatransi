@@ -291,9 +291,12 @@ export const CasablancaMap: React.FC<CasablancaMapProps> = ({
         mapRef.current = map;
         setMapReady(true);
 
-        const activeCoords = patterns
-          .filter((p) => p.status === 'active')
-          .flatMap((p) => p.geometry);
+        const activeCoords =
+          visiblePatterns.length > 0
+            ? visiblePatterns.flatMap((p) => p.geometry)
+            : patterns
+                .filter((p) => p.status === 'active')
+                .flatMap((p) => p.geometry);
         if (activeCoords.length > 0) {
           const initBounds = activeCoords.reduce(
             (acc, c) => acc.extend(c as [number, number]),
@@ -891,7 +894,7 @@ export const CasablancaMap: React.FC<CasablancaMapProps> = ({
                 }}
                 aria-expanded={showStyleMenu}
                 aria-label="Style de carte"
-                className="h-7 px-2.5 rounded-[9px] hover:bg-black/[0.06] text-[#20252A] flex items-center gap-1.5 text-[12px] font-medium transition-colors"
+                className="h-7 px-2.5 rounded-[9px] hover:bg-black/[0.06] text-[#20252A] flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap transition-colors"
               >
                 <span
                   className="w-3 h-3 rounded-[4px] border border-[#20252A]/20 shrink-0"
@@ -960,7 +963,7 @@ export const CasablancaMap: React.FC<CasablancaMapProps> = ({
               }}
               aria-expanded={showLayersMenu}
               aria-label="Couches cartographiques"
-              className="h-7 px-2.5 rounded-[9px] hover:bg-black/[0.06] text-[#20252A] flex items-center gap-1.5 text-[12px] font-medium transition-colors"
+              className="h-7 px-2.5 rounded-[9px] hover:bg-black/[0.06] text-[#20252A] flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap transition-colors"
             >
               <Layers className="w-3.5 h-3.5" strokeWidth={1.85} />
               <span>{isAr ? 'الطبقات' : 'Couches'}</span>

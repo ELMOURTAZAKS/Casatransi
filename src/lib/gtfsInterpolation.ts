@@ -1,6 +1,8 @@
+import * as turf from '@turf/turf';
+
 /**
- * MobilityData / awesome-transit inspired polyline distance & smooth vehicle interpolation
- * (comparable to Transit-Map / TRAVIC continuous arc-length tracking along GTFS shapes.txt).
+ * Turf.js-backed geodesic polyline distance, bearing, and smooth vehicle interpolation
+ * along GTFS shapes.txt coordinates.
  */
 
 export interface ShapeMetrics {
@@ -9,32 +11,12 @@ export interface ShapeMetrics {
   totalMeters: number;
 }
 
-const EARTH_RADIUS_M = 6_371_000;
-
 export function haversineMeters(a: [number, number], b: [number, number]): number {
-  const [lng1, lat1] = a;
-  const [lng2, lat2] = b;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const s1 = Math.sin(dLat / 2);
-  const s2 = Math.sin(dLng / 2);
-  const h = s1 * s1 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * s2 * s2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+  return turf.distance(turf.point(a), turf.point(b), { units: 'meters' });
 }
 
 export function computeBearingDeg(a: [number, number], b: [number, number]): number {
-  const [lng1, lat1] = a;
-  const [lng2, lat2] = b;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const phi1 = toRad(lat1);
-  const phi2 = toRad(lat2);
-  const dLambda = toRad(lng2 - lng1);
-  const y = Math.sin(dLambda) * Math.cos(phi2);
-  const x =
-    Math.cos(phi1) * Math.sin(phi2) -
-    Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
-  const brng = (Math.atan2(y, x) * 180) / Math.PI;
+  const brng = turf.bearing(turf.point(a), turf.point(b));
   return (brng + 360) % 360;
 }
 
@@ -113,26 +95,18 @@ export function sliceShapeTrail(
   startRatio: number,
   endRatio: number
 ): [number, number][] {
-  const { coords, cumulativeMeters, totalMeters } = metrics;
+  const { coords, totalMeters } = metrics;
   if (coords.length < 2 || totalMeters <= 0) return [];
 
   const r0 = Math.max(0, Math.min(1, startRatio));
   const r1 = Math.max(r0, Math.min(1, endRatio));
   if (r1 - r0 < 0.001) return [];
 
-  const d0 = r0 * totalMeters;
-  const d1 = r1 * totalMeters;
-
-  const pStart = interpolateAlongShape(metrics, r0);
-  const pEnd = interpolateAlongShape(metrics, r1);
-  const result: [number, number][] = [[pStart.lng, pStart.lat]];
-
-  for (let i = 0; i < coords.length; i++) {
-    const d = cumulativeMeters[i];
-    if (d > d0 && d < d1) {
-      result.push(coords[i]);
-    }
-  }
-  result.push([pEnd.lng, pEnd.lat]);
-  return result;
+  const sliced = turf.lineSliceAlong(
+    turf.lineString(coords),
+    r0 * totalMeters,
+    r1 * totalMeters,
+    { units: 'meters' }
+  );
+  return sliced.geometry.coordinates as [number, number][];
 }

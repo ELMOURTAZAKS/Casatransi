@@ -61,6 +61,10 @@ export const SourceTag: React.FC<SourceTagProps> = ({ source, customLabel }) => 
       label: 'Planifié',
       cls: 'text-[#626D71]',
     },
+    scheduled_gtfs: {
+      label: 'GTFS Statique · Planifié',
+      cls: 'text-[#286395]',
+    },
     observed_sim: {
       label: 'Observé · simulé',
       cls: 'text-[#14765A]',

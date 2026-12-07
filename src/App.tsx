@@ -4,29 +4,71 @@ import { AdminView } from './features/admin/AdminView';
 import { ControlCenterView } from './features/control/ControlCenterView';
 import { FleetView } from './features/fleet/FleetView';
 import { IncidentsView } from './features/incidents/IncidentsView';
+import { LinesExplorerView } from './features/lines/LinesExplorerView';
 import { NetworkEditorView } from './features/network/NetworkEditorView';
 import { OptimizationView } from './features/optimization/OptimizationView';
 import { OverviewView } from './features/overview/OverviewView';
 import { PerformanceView } from './features/performance/PerformanceView';
 import { ServicePlansView } from './features/plans/ServicePlansView';
-import { PublicPassengerView } from './features/public/PublicPassengerView';
 import { ReplayView } from './features/replay/ReplayView';
 import { SimLabView } from './features/simlab/SimLabView';
 import { useTransitStore } from './store/useTransitStore';
+import type { RouteCode } from './types/transit';
+
+function parseLinesPath(pathname: string): { isLines: boolean; lineCode: RouteCode | null } {
+  const clean = pathname.replace(/\/+$/, '');
+  if (clean === '/lines') {
+    return { isLines: true, lineCode: null };
+  }
+  const match = /^\/lines\/([A-Za-z0-9_-]+)$/.exec(clean);
+  if (match) {
+    return {
+      isLines: true,
+      lineCode: match[1].toUpperCase(),
+    };
+  }
+  return { isLines: false, lineCode: null };
+}
 
 export default function App() {
-  const { activeSection, setActiveSection, sessionActive, simPlaying, tickSimClock } =
-    useTransitStore();
+  const {
+    activeSection,
+    selectedLineCode,
+    setActiveSection,
+    setSelectedLineCode,
+    sessionActive,
+    simPlaying,
+    tickSimClock,
+  } = useTransitStore();
 
-  // Support optional ?view=public query parameter for direct testing
+  // Read initial /lines or /lines/:id path and listen for browser Back/Forward
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('view') === 'public') {
-        setActiveSection('public');
+    if (typeof window === 'undefined') return;
+    const applyLocation = () => {
+      const parsed = parseLinesPath(window.location.pathname);
+      if (parsed.isLines) {
+        setActiveSection('lines');
+        setSelectedLineCode(parsed.lineCode);
       }
+    };
+    applyLocation();
+    window.addEventListener('popstate', applyLocation);
+    return () => window.removeEventListener('popstate', applyLocation);
+  }, [setActiveSection, setSelectedLineCode]);
+
+  // Keep URL synchronized with /lines and /lines/:id without disturbing non-lines sections
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (activeSection === 'lines') {
+      const targetPath = selectedLineCode ? `/lines/${selectedLineCode}` : '/lines';
+      if (currentPath !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+    } else if (currentPath.startsWith('/lines')) {
+      window.history.pushState({}, '', '/');
     }
-  }, [setActiveSection]);
+  }, [activeSection, selectedLineCode]);
 
   // Simulation clock ticker when active & playing
   useEffect(() => {
@@ -37,13 +79,10 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, [sessionActive, simPlaying, tickSimClock]);
 
-  if (activeSection === 'public') {
-    return <PublicPassengerView />;
-  }
-
   return (
     <StaffShell>
       {activeSection === 'overview' && <OverviewView />}
+      {activeSection === 'lines' && <LinesExplorerView />}
       {activeSection === 'control' && <ControlCenterView />}
       {activeSection === 'incidents' && <IncidentsView />}
       {activeSection === 'network' && <NetworkEditorView />}

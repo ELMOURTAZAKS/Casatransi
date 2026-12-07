@@ -1,0 +1,21 @@
+{
+  "datasetId": "casabus-gtfs-mdb-3463",
+  "title": "Casablanca Bus GTFS (CasaBus / Alsa)",
+  "sourceRepository": "https://github.com/SpaghettDev/CasaTransport-GTFS",
+  "downloadUrl": "https://raw.githubusercontent.com/SpaghettDev/CasaTransport-GTFS/master/gtfs-bus/gtfs-bus.zip",
+  "mobilityDatabaseFeedId": "mdb-3463",
+  "mobilityDatabaseUrl": "https://mobilitydatabase.org/feeds/gtfs/mdb-3463/map",
+  "publisherName": "SpaghettDev",
+  "publisherUrl": "https://spaghettdev.me",
+  "agencyName": "Alsa (CasaBus)",
+  "agencyTimezone": "Africa/Casablanca",
+  "repositoryLicense": "Apache-2.0",
+  "usageNotes": "Community-maintained GTFS exporter sourced from public CasaBus API endpoints. Upstream maintainer notes CasaBus API anomalies between 22:00 and 04:00 GMT+1; local structural validation flags non-monotonic and single-stop trips explicitly.",
+  "feedVersion": "1.0",
+  "validFrom": "2026-05-08",
+  "validUntil": "2026-06-29",
+  "downloadedAtIso": "2026-12-07T11:36:52Z",
+  "sha256": "96a2395900d6fabdf47ed2a85b9db4e4a938034abfac97a5ba4be3c5ab6174b0",
+  "canonicalMobilityDataValidatorExecuted": false,
+  "canonicalValidatorNote": "Local TypeScript structural GTFS validator executed; canonical Java MobilityData GTFS validator unavailable in container (no JRE)."
+}

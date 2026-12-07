@@ -40,3 +40,11 @@ export function formatFreshness(ageSec: number): string {
   const mins = Math.floor(ageSec / 60);
   return `il y a ${mins} min`;
 }
+
+export function formatDurationMinSec(totalSec: number): string {
+  const clamped = Math.max(0, Math.round(totalSec));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  if (mins === 0) return `${secs} s`;
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+}

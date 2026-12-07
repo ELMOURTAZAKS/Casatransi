@@ -1,20 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { StatusBadge } from '../../design-system/components/StatusBadge';
 import { validateServicePlan } from '../../lib/scheduleValidation';
-import type { ServicePlan, StaffRole } from '../../types/transit';
+import type { ServicePlan } from '../../types/transit';
 
 interface PlanValidationApprovalProps {
   mode: 'validation' | 'approval';
   plan: ServicePlan;
-  rolePreview: StaffRole;
   onApprove: () => { ok: boolean; reason?: string };
 }
 
 export const PlanValidationApproval: React.FC<PlanValidationApprovalProps> = ({
   mode,
   plan,
-  rolePreview,
   onApprove,
 }) => {
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -71,7 +69,6 @@ export const PlanValidationApproval: React.FC<PlanValidationApprovalProps> = ({
     );
   }
 
-  const canApprove = rolePreview !== 'dispatcher';
   const errorsCount = issues.filter((i) => i.severity === 'error').length;
 
   const handleAction = () => {
@@ -129,22 +126,7 @@ export const PlanValidationApproval: React.FC<PlanValidationApprovalProps> = ({
             <span className="text-[#626D71]">Calendrier</span>
             <span className="text-[#20252A]">{plan.calendarLabel}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-[#626D71]">Rôle preview actif</span>
-            <span className="font-semibold text-[#20252A]">{rolePreview}</span>
-          </div>
         </div>
-
-        {!canApprove && (
-          <div className="rounded-[12px] border border-[#ECCBA6] bg-[#FDF3E7] p-3 text-[12px] text-[#A85A16] flex items-start gap-2">
-            <Lock className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>
-              Le rôle <strong>Régulateur</strong> est restreint en approbation de plan. Changez
-              l’aperçu de rôle vers <strong>Planificateur</strong> ou{' '}
-              <strong>Resp. exploitation</strong> dans la barre supérieure (ou testez le refus ci-dessous).
-            </span>
-          </div>
-        )}
 
         <div className="flex items-center gap-3">
           <button
