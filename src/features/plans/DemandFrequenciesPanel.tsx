@@ -1,7 +1,7 @@
 import React from 'react';
 import { RouteTag } from '../../design-system/components/RouteTag';
 import { SourceTag } from '../../design-system/components/StatusBadge';
-import type { RouteLine, ServicePlan, Stop } from '../../types/transit';
+import type { RouteCode, RouteLine, ServicePlan, Stop } from '../../types/transit';
 
 interface DemandFrequenciesPanelProps {
   mode: 'demand' | 'frequencies';
@@ -9,7 +9,7 @@ interface DemandFrequenciesPanelProps {
   lines: RouteLine[];
   stops: Stop[];
   isDraft: boolean;
-  onUpdateHeadway: (lineCode: 'L033' | 'L082' | 'L139', min: number) => void;
+  onUpdateHeadway: (lineCode: RouteCode, min: number) => void;
 }
 
 export const DemandFrequenciesPanel: React.FC<DemandFrequenciesPanelProps> = ({
@@ -121,7 +121,7 @@ export const DemandFrequenciesPanel: React.FC<DemandFrequenciesPanelProps> = ({
             </thead>
             <tbody className="divide-y divide-[#EEF0ED]">
               {lines.map((line) => {
-                const targetMin = plan.headwayTargetsMin[line.code];
+                const targetMin = plan.headwayTargetsMin[line.code] ?? 10;
                 const cycleMin = line.code === 'L082' ? 48 : 72;
                 const depPerHr = (60 / targetMin).toFixed(1);
                 const pvr = Math.ceil(cycleMin / targetMin);

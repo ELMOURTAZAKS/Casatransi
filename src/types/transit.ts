@@ -45,7 +45,7 @@ export interface PatternStop {
 
 export interface RoutePattern {
   id: string;
-  lineCode: 'L033' | 'L082' | 'L139';
+  lineCode: RouteCode;
   direction: 0 | 1;
   directionLabelFr: string;
   directionLabelAr: string;
@@ -58,7 +58,7 @@ export interface RoutePattern {
 }
 
 export interface RouteLine {
-  code: 'L033' | 'L082' | 'L139';
+  code: RouteCode;
   nameFr: string;
   nameAr: string;
   corridorFr: string;
@@ -81,7 +81,7 @@ export interface VehicleObservation {
   id: string;
   vehicleId: string;
   tripId: string;
-  lineCode: 'L033' | 'L082' | 'L139';
+  lineCode: RouteCode;
   patternId: string;
   timestampSec: number; // simulation seconds since 00:00:00
   lat: number;
@@ -105,12 +105,12 @@ export interface VehicleAsset {
   depot: string;
   adminStatus: 'available' | 'maintenance' | 'reserve';
   assignedBlockId: string | null;
-  lineAffinity: 'L033' | 'L082' | 'L139' | 'Polyvalent';
+  lineAffinity: RouteCode;
 }
 
 export interface ScheduledTrip {
   id: string;
-  lineCode: 'L033' | 'L082' | 'L139';
+  lineCode: RouteCode;
   patternId: string;
   blockId: string | null;
   startSec: number;
@@ -127,7 +127,7 @@ export interface StopPassageEvent {
   id: string;
   tripId: string;
   vehicleId: string;
-  lineCode: 'L033' | 'L082' | 'L139';
+  lineCode: RouteCode;
   patternId: string;
   stopId: string;
   sequence: number;
@@ -146,7 +146,7 @@ export interface IncidentItem {
   type: 'headway_drift' | 'schedule_delay' | 'prediction_unavailable' | 'corridor_congestion';
   status: 'open' | 'acknowledged' | 'resolved' | 'closed';
   evidenceKind: 'observed' | 'forecast_risk';
-  lineCode: 'L033' | 'L082' | 'L139';
+  lineCode: RouteCode;
   patternId: string;
   vehicleId?: string;
   tripId?: string;
@@ -159,7 +159,7 @@ export interface IncidentItem {
 
 export interface VehicleBlock {
   id: string;
-  lineCode: 'L033' | 'L082' | 'L139';
+  lineCode: RouteCode;
   assignedVehicleId: string | null;
   segments: {
     id: string;
@@ -183,7 +183,7 @@ export interface ServicePlan {
   approvalState: 'approved' | 'pending_review' | 'not_submitted';
   updatedAt: string;
   author: string;
-  headwayTargetsMin: Record<'L033' | 'L082' | 'L139', number>;
+  headwayTargetsMin: Record<RouteCode, number>;
   trips: ScheduledTrip[];
   blocks: VehicleBlock[];
   unassignedTripIds: string[];

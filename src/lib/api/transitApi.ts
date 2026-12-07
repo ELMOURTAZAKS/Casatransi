@@ -1,13 +1,23 @@
 import type {
   BusLineDetailDto,
+  IncidentCategoryDto,
+  IncidentDto,
+  IncidentSeverityDto,
+  IncidentsListResponseDto,
+  IncidentStatusDto,
+  IncidentsSummaryDto,
   LineFrequencyProfileDto,
+  LineScheduleResponseDto,
   LinesCatalogResponseDto,
   LineStringlineAnalyticsDto,
   LineTravelProfileAnalyticsDto,
   NetworkMetaDto,
+  NetworkOverviewDto,
   PredictionEtaResponseDto,
   PredictionStatusDto,
   ScheduledAnimationResponseDto,
+  TelemetryVehicleDetailDto,
+  TripDetailDto,
 } from '../../types/api';
 
 export class GtfsInitializingError extends Error {
@@ -37,8 +47,16 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
         );
       }
     }
-    const body = await res.text().catch(() => '');
-    throw new Error(`API ${res.status}: ${body || res.statusText}`);
+    const bodyText = await res.text().catch(() => '');
+    try {
+      const parsed = JSON.parse(bodyText) as { error?: string };
+      if (parsed?.error) {
+        throw new Error(parsed.error);
+      }
+    } catch (e) {
+      if (e instanceof Error && !(e instanceof SyntaxError)) throw e;
+    }
+    throw new Error(`API ${res.status}: ${bodyText || res.statusText}`);
   }
   return (await res.json()) as T;
 }
@@ -57,6 +75,15 @@ function buildQuery(params: Record<string, string | number | undefined>): string
 export const transitApi = {
   getNetworkMeta: (signal?: AbortSignal) =>
     fetchJson<NetworkMetaDto>('/api/v1/transport/meta', { signal }),
+
+  getNetworkOverview: (
+    filters: { date?: string; clockSec?: number; serviceId?: string },
+    signal?: AbortSignal
+  ) =>
+    fetchJson<NetworkOverviewDto>(
+      `/api/v1/analytics/overview${buildQuery(filters)}`,
+      { signal }
+    ),
 
   reloadGtfsFeed: () =>
     fetchJson<{
@@ -83,6 +110,16 @@ export const transitApi = {
   ) =>
     fetchJson<BusLineDetailDto>(
       `/api/v1/transport/lines/${encodeURIComponent(lineId)}${buildQuery(filters)}`,
+      { signal }
+    ),
+
+  getLineSchedule: (
+    lineId: string,
+    filters: { patternId?: string; serviceId?: string; date?: string; limit?: number },
+    signal?: AbortSignal
+  ) =>
+    fetchJson<LineScheduleResponseDto>(
+      `/api/v1/transport/lines/${encodeURIComponent(lineId)}/schedule${buildQuery(filters)}`,
       { signal }
     ),
 
@@ -131,6 +168,76 @@ export const transitApi = {
       `/api/v1/scheduling/animation/vehicles${buildQuery(filters)}`,
       { signal }
     ),
+
+  getTripDetail: (tripId: string, clockSec: number, signal?: AbortSignal) =>
+    fetchJson<TripDetailDto>(
+      `/api/v1/scheduling/trips/${encodeURIComponent(tripId)}${buildQuery({ clockSec })}`,
+      { signal }
+    ),
+
+  getTelemetryVehicleDetail: (vehicleId: string, signal?: AbortSignal) =>
+    fetchJson<TelemetryVehicleDetailDto>(
+      `/api/v1/telemetry/vehicles/${encodeURIComponent(vehicleId)}`,
+      { signal }
+    ),
+
+  getIncidentsSummary: (signal?: AbortSignal) =>
+    fetchJson<IncidentsSummaryDto>('/api/v1/incidents/summary', { signal }),
+
+  getIncidents: (
+    filters: {
+      status?: string;
+      severity?: string;
+      category?: string;
+      lineId?: string;
+      search?: string;
+      limit?: number;
+    } = {},
+    signal?: AbortSignal
+  ) =>
+    fetchJson<IncidentsListResponseDto>(
+      `/api/v1/incidents${buildQuery(filters)}`,
+      { signal }
+    ),
+
+  getIncidentDetail: (id: string, signal?: AbortSignal) =>
+    fetchJson<IncidentDto>(`/api/v1/incidents/${encodeURIComponent(id)}`, { signal }),
+
+  createIncident: (payload: {
+    title: string;
+    description: string;
+    severity: IncidentSeverityDto;
+    category: IncidentCategoryDto;
+    routeId?: string | null;
+    patternId?: string | null;
+    tripId?: string | null;
+    stopId?: string | null;
+    serviceDate?: string;
+    reportedAtSec?: number;
+    actor?: string;
+  }) =>
+    fetchJson<IncidentDto>('/api/v1/incidents', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  updateIncidentStatus: (
+    id: string,
+    payload: { status: IncidentStatusDto; actor?: string; summary?: string }
+  ) =>
+    fetchJson<IncidentDto>(`/api/v1/incidents/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  addIncidentNote: (id: string, payload: { author?: string; body: string }) =>
+    fetchJson<IncidentDto>(`/api/v1/incidents/${encodeURIComponent(id)}/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
 
   getPredictionStatus: (signal?: AbortSignal) =>
     fetchJson<PredictionStatusDto>('/api/v1/prediction/status', { signal }),

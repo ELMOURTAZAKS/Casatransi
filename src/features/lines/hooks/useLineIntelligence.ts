@@ -1,116 +1,87 @@
-import { useEffect, useState } from 'react';
-import { GtfsInitializingError, transitApi } from '../../../lib/api/transitApi';
-import type {
-  BusLineDetailDto,
-  LineStringlineAnalyticsDto,
-  LineTravelProfileAnalyticsDto,
-  PredictionStatusDto,
-} from '../../../types/api';
+import { transitApi } from '../../../lib/api/transitApi';
+import { useApiQuery } from '../../../lib/query/useApiQuery';
 
 export function useLineIntelligence(
   lineId: string | null,
   selectedPatternId: string | null,
-  serviceId: string
+  serviceId: string,
+  date: string
 ) {
-  const [detail, setDetail] = useState<BusLineDetailDto | null>(null);
-  const [stringline, setStringline] = useState<LineStringlineAnalyticsDto | null>(null);
-  const [travelProfile, setTravelProfile] = useState<LineTravelProfileAnalyticsDto | null>(null);
-  const [predictionStatus, setPredictionStatus] = useState<PredictionStatusDto | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [chartsLoading, setChartsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [retryTick, setRetryTick] = useState(0);
+  const serviceParam =
+    serviceId && serviceId !== 'ALL' && serviceId !== 'AUTO_DATE' ? serviceId : undefined;
+  const dateParam = date || undefined;
 
-  useEffect(() => {
-    if (!lineId) {
-      setDetail(null);
-      return;
-    }
-    const controller = new AbortController();
-    let retryTimer: number | undefined;
-    setLoading(true);
-    setError(null);
-
-    Promise.all([
+  const detailQuery = useApiQuery(
+    lineId ? `line:detail:${lineId}:${serviceParam ?? 'auto'}:${dateParam ?? 'all'}` : null,
+    (signal) =>
       transitApi.getLineDetail(
-        lineId,
-        { serviceId: serviceId !== 'ALL' ? serviceId : undefined },
-        controller.signal
+        lineId!,
+        { serviceId: serviceParam, date: dateParam },
+        signal
       ),
-      transitApi.getPredictionStatus(controller.signal),
-    ])
-      .then(([lineDetail, predStatus]) => {
-        setDetail(lineDetail);
-        setPredictionStatus(predStatus);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if ((err as Error).name === 'AbortError') return;
-        if (err instanceof GtfsInitializingError && err.gtfsPhase !== 'unavailable') {
-          retryTimer = window.setTimeout(() => setRetryTick((t) => t + 1), 2200);
-          return;
-        }
-        setError((err as Error).message);
-        setLoading(false);
-      });
+    { enabled: Boolean(lineId), staleTimeMs: 30_000 }
+  );
 
-    return () => {
-      if (retryTimer) window.clearTimeout(retryTimer);
-      controller.abort();
-    };
-  }, [lineId, serviceId, retryTick]);
+  const detail = detailQuery.data;
+  const effectivePatternId =
+    detail && selectedPatternId && detail.patterns.some((p) => p.patternId === selectedPatternId)
+      ? selectedPatternId
+      : detail?.patterns[0]?.patternId ?? null;
 
-  useEffect(() => {
-    if (!lineId || !detail) return;
-    const effectivePatternId =
-      selectedPatternId && detail.patterns.some((p) => p.patternId === selectedPatternId)
-        ? selectedPatternId
-        : detail.patterns[0]?.patternId;
-    if (!effectivePatternId) return;
-
-    const controller = new AbortController();
-    setChartsLoading(true);
-
-    Promise.all([
+  const stringlineQuery = useApiQuery(
+    lineId && effectivePatternId
+      ? `line:stringline:${lineId}:${effectivePatternId}:${serviceParam ?? 'auto'}:${dateParam ?? 'all'}`
+      : null,
+    (signal) =>
       transitApi.getLineStringline(
-        lineId,
+        lineId!,
         {
-          patternId: effectivePatternId,
-          serviceId: serviceId !== 'ALL' ? serviceId : undefined,
+          patternId: effectivePatternId!,
+          serviceId: serviceParam,
+          date: dateParam,
           limit: 160,
         },
-        controller.signal
+        signal
       ),
-      transitApi.getLineTravelProfile(
-        lineId,
-        {
-          patternId: effectivePatternId,
-          serviceId: serviceId !== 'ALL' ? serviceId : undefined,
-        },
-        controller.signal
-      ),
-    ])
-      .then(([strData, profData]) => {
-        setStringline(strData);
-        setTravelProfile(profData);
-        setChartsLoading(false);
-      })
-      .catch((err) => {
-        if ((err as Error).name !== 'AbortError') {
-          setChartsLoading(false);
-        }
-      });
+    { enabled: Boolean(lineId && effectivePatternId), staleTimeMs: 30_000 }
+  );
 
-    return () => controller.abort();
-  }, [lineId, detail, selectedPatternId, serviceId]);
+  const travelProfileQuery = useApiQuery(
+    lineId && effectivePatternId
+      ? `line:travel:${lineId}:${effectivePatternId}:${serviceParam ?? 'auto'}:${dateParam ?? 'all'}`
+      : null,
+    (signal) =>
+      transitApi.getLineTravelProfile(
+        lineId!,
+        {
+          patternId: effectivePatternId!,
+          serviceId: serviceParam,
+          date: dateParam,
+        },
+        signal
+      ),
+    { enabled: Boolean(lineId && effectivePatternId), staleTimeMs: 30_000 }
+  );
+
+  // Isolated from line detail so optional XGBoost adapter errors never block line intelligence
+  const predictionStatusQuery = useApiQuery(
+    'prediction:status',
+    (signal) => transitApi.getPredictionStatus(signal),
+    { staleTimeMs: 60_000, retryOnBoot: false }
+  );
 
   return {
     detail,
-    stringline,
-    travelProfile,
-    predictionStatus,
-    loading,
-    chartsLoading,
-    error,
+    effectivePatternId,
+    stringline: stringlineQuery.data,
+    travelProfile: travelProfileQuery.data,
+    predictionStatus: predictionStatusQuery.data,
+    predictionError: predictionStatusQuery.error,
+    loading: detailQuery.loading,
+    bootingMessage: detailQuery.bootingMessage,
+    chartsLoading: stringlineQuery.loading || travelProfileQuery.loading,
+    chartsError: stringlineQuery.error ?? travelProfileQuery.error,
+    error: detailQuery.error,
+    refetch: detailQuery.refetch,
   };
 }

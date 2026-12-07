@@ -35,7 +35,7 @@ interface CasablancaMapProps {
   stops: Stop[];
   observations: VehicleObservation[];
   incidents: IncidentItem[];
-  selectedLineFilter: 'ALL' | 'L033' | 'L082' | 'L139';
+  selectedLineFilter: 'ALL' | string;
   selectedPatternId: string;
   selectedVehicleId: string | null;
   followSelectedBus: boolean;

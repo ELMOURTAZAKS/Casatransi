@@ -34,7 +34,7 @@ export const LineFrequencyEChart: React.FC<LineFrequencyEChartProps> = ({
     const chart = chartRef.current;
     if (!chart) return;
 
-    if (!profile) {
+    if (!profile || profile.totalDepartures === 0) {
       chart.clear();
       return;
     }
@@ -52,6 +52,17 @@ export const LineFrequencyEChart: React.FC<LineFrequencyEChartProps> = ({
           backgroundColor: 'rgba(28, 33, 38, 0.94)',
           borderWidth: 0,
           textStyle: { color: '#FFFFFF', fontSize: 11 },
+          formatter: (params: unknown) => {
+            const arr = params as { dataIndex: number }[];
+            const b = arr?.[0] ? profile.hourlyBuckets[arr[0].dataIndex] : null;
+            if (!b) return '';
+            return [
+              `<div style="font-weight:600;margin-bottom:2px;">Plage ${b.hourLabel}</div>`,
+              `<div>Départs GTFS : <strong style="font-family:'IBM Plex Mono'">${b.departureCount}</strong></div>`,
+              `<div>Intervalle entre départs consécutifs : <strong style="font-family:'IBM Plex Mono'">${b.consecutiveHeadwayMin !== null ? `${b.consecutiveHeadwayMin} min` : '—'}</strong></div>`,
+              `<div>Taux horaire (60 / départs) : <strong style="font-family:'IBM Plex Mono'">${b.hourlyRateHeadwayMin !== null ? `${b.hourlyRateHeadwayMin} min` : '—'}</strong></div>`,
+            ].join('');
+          },
         },
         xAxis: {
           type: 'category',
@@ -88,7 +99,7 @@ export const LineFrequencyEChart: React.FC<LineFrequencyEChartProps> = ({
             data: profile.hourlyBuckets.map((b) => b.departureCount),
           },
           {
-            name: 'Intervalle moyen (min)',
+            name: 'Intervalle consécutif (min)',
             type: 'line',
             yAxisIndex: 1,
             connectNulls: false,
@@ -96,7 +107,18 @@ export const LineFrequencyEChart: React.FC<LineFrequencyEChartProps> = ({
             symbolSize: 5,
             lineStyle: { width: 2.2, color: '#2872AB' },
             itemStyle: { color: '#2872AB' },
-            data: profile.hourlyBuckets.map((b) => b.avgHeadwayMin),
+            data: profile.hourlyBuckets.map((b) => b.consecutiveHeadwayMin),
+          },
+          {
+            name: 'Cadence horaire 60/N (min)',
+            type: 'line',
+            yAxisIndex: 1,
+            connectNulls: false,
+            smooth: true,
+            symbolSize: 4,
+            lineStyle: { width: 1.8, type: 'dashed', color: '#14765A' },
+            itemStyle: { color: '#14765A' },
+            data: profile.hourlyBuckets.map((b) => b.hourlyRateHeadwayMin),
           },
         ],
       },
@@ -105,14 +127,14 @@ export const LineFrequencyEChart: React.FC<LineFrequencyEChartProps> = ({
     chart.resize();
   }, [profile]);
 
-  const isEmpty = !loading && !profile;
+  const isEmpty = !loading && (!profile || profile.totalDepartures === 0);
 
   return (
     <div className="h-full flex flex-col relative">
-      {profile && (
+      {profile && profile.totalDepartures > 0 && (
         <div className="px-4 pt-2 pb-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#626D71] shrink-0">
           <span className="font-mono-tabular">
-            {profile.totalDepartures} départs quotidiens · Intervalle moy.{' '}
+            {profile.totalDepartures} départs · Intervalle moy.{' '}
             <strong className="text-[#20252A]">
               {profile.overallAvgHeadwayMin !== null ? `${profile.overallAvgHeadwayMin} min` : '—'}
             </strong>{' '}
@@ -122,7 +144,7 @@ export const LineFrequencyEChart: React.FC<LineFrequencyEChartProps> = ({
             </strong>
           </span>
           <span className="font-mono-tabular text-[#626D71]">
-            Calendrier : {profile.serviceIdsFilter?.join(', ') ?? 'Standard'}
+            {profile.calendarScopeLabel}
           </span>
         </div>
       )}
@@ -136,8 +158,8 @@ export const LineFrequencyEChart: React.FC<LineFrequencyEChartProps> = ({
       )}
 
       {isEmpty && (
-        <div className="absolute inset-0 flex items-center justify-center text-[12px] text-[#626D71] bg-white/75">
-          Données de fréquence indisponibles pour ce parcours.
+        <div className="absolute inset-0 flex items-center justify-center text-center px-6 text-[12px] text-[#626D71] bg-white/75">
+          {profile?.emptyReason ?? 'Aucun départ planifié sur ce calendrier pour ce parcours.'}
         </div>
       )}
     </div>

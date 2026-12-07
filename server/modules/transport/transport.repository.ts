@@ -266,33 +266,103 @@ export class TransportRepository {
   getPatternDepartureBounds(patternId: string, serviceIds?: string[]): {
     firstDepartureSec: number | null;
     lastDepartureSec: number | null;
+    validTripCount: number;
   } {
-    if (serviceIds && serviceIds.length > 0) {
+    if (serviceIds !== undefined) {
+      if (serviceIds.length === 0) {
+        return { firstDepartureSec: null, lastDepartureSec: null, validTripCount: 0 };
+      }
       const placeholders = serviceIds.map(() => '?').join(',');
       const row = this.db
         .prepare(
-          `SELECT MIN(start_sec) as min_sec, MAX(start_sec) as max_sec
+          `SELECT MIN(start_sec) as min_sec, MAX(start_sec) as max_sec, COUNT(*) as cnt
            FROM trip_enrichment
            WHERE pattern_id = ? AND is_valid_monotonic = 1 AND service_id IN (${placeholders})`
         )
-        .get(patternId, ...serviceIds) as { min_sec: number | null; max_sec: number | null } | undefined;
+        .get(patternId, ...serviceIds) as
+        | { min_sec: number | null; max_sec: number | null; cnt: number }
+        | undefined;
       return {
         firstDepartureSec: row?.min_sec ?? null,
         lastDepartureSec: row?.max_sec ?? null,
+        validTripCount: row?.cnt ?? 0,
       };
     }
 
     const row = this.db
       .prepare(
-        `SELECT MIN(start_sec) as min_sec, MAX(start_sec) as max_sec
+        `SELECT MIN(start_sec) as min_sec, MAX(start_sec) as max_sec, COUNT(*) as cnt
          FROM trip_enrichment
          WHERE pattern_id = ? AND is_valid_monotonic = 1`
       )
-      .get(patternId) as { min_sec: number | null; max_sec: number | null } | undefined;
+      .get(patternId) as { min_sec: number | null; max_sec: number | null; cnt: number } | undefined;
     return {
       firstDepartureSec: row?.min_sec ?? null,
       lastDepartureSec: row?.max_sec ?? null,
+      validTripCount: row?.cnt ?? 0,
     };
+  }
+
+  getPatternTripCountsByService(serviceIds?: string[]): Map<string, number> {
+    const map = new Map<string, number>();
+    if (serviceIds !== undefined && serviceIds.length === 0) {
+      return map;
+    }
+    const rows =
+      serviceIds !== undefined
+        ? (this.db
+            .prepare(
+              `SELECT pattern_id, COUNT(*) as cnt
+               FROM trip_enrichment
+               WHERE is_valid_monotonic = 1 AND pattern_id IS NOT NULL
+                 AND service_id IN (${serviceIds.map(() => '?').join(',')})
+               GROUP BY pattern_id`
+            )
+            .all(...serviceIds) as { pattern_id: string; cnt: number }[])
+        : (this.db
+            .prepare(
+              `SELECT pattern_id, COUNT(*) as cnt
+               FROM trip_enrichment
+               WHERE is_valid_monotonic = 1 AND pattern_id IS NOT NULL
+               GROUP BY pattern_id`
+            )
+            .all() as { pattern_id: string; cnt: number }[]);
+
+    for (const r of rows) {
+      map.set(r.pattern_id, r.cnt);
+    }
+    return map;
+  }
+
+  getRouteValidTripCountsByService(serviceIds?: string[]): Map<string, number> {
+    const map = new Map<string, number>();
+    if (serviceIds !== undefined && serviceIds.length === 0) {
+      return map;
+    }
+    const rows =
+      serviceIds !== undefined
+        ? (this.db
+            .prepare(
+              `SELECT route_id, COUNT(*) as cnt
+               FROM trip_enrichment
+               WHERE is_valid_monotonic = 1
+                 AND service_id IN (${serviceIds.map(() => '?').join(',')})
+               GROUP BY route_id`
+            )
+            .all(...serviceIds) as { route_id: string; cnt: number }[])
+        : (this.db
+            .prepare(
+              `SELECT route_id, COUNT(*) as cnt
+               FROM trip_enrichment
+               WHERE is_valid_monotonic = 1
+               GROUP BY route_id`
+            )
+            .all() as { route_id: string; cnt: number }[]);
+
+    for (const r of rows) {
+      map.set(r.route_id, r.cnt);
+    }
+    return map;
   }
 
   listValidTripsForPattern(
@@ -300,7 +370,10 @@ export class TransportRepository {
     serviceIds?: string[],
     limit = 250
   ): TripRow[] {
-    if (serviceIds && serviceIds.length > 0) {
+    if (serviceIds !== undefined) {
+      if (serviceIds.length === 0) {
+        return [];
+      }
       const placeholders = serviceIds.map(() => '?').join(',');
       return this.db
         .prepare(
@@ -329,6 +402,106 @@ export class TransportRepository {
       .all(patternId, limit) as unknown as TripRow[];
   }
 
+  getTripDetailRow(tripId: string):
+    | (TripRow & {
+        route_short_name: string;
+        route_long_name: string;
+        route_color: string | null;
+        geometry_json: string | null;
+        total_distance_meters: number | null;
+      })
+    | null {
+    const row = this.db
+      .prepare(
+        `SELECT t.trip_id, t.route_id, t.service_id, COALESCE(t.direction_id, 0) as direction_id,
+                t.trip_headsign, t.shape_id, te.pattern_id, te.start_sec, te.end_sec,
+                te.stop_count, te.is_valid_monotonic,
+                COALESCE(r.route_short_name, r.route_id) as route_short_name,
+                COALESCE(r.route_long_name, r.route_short_name, r.route_id) as route_long_name,
+                r.route_color,
+                rp.geometry_json,
+                rp.total_distance_meters
+         FROM trips t
+         LEFT JOIN trip_enrichment te ON t.trip_id = te.trip_id
+         LEFT JOIN routes r ON t.route_id = r.route_id
+         LEFT JOIN route_patterns rp ON te.pattern_id = rp.pattern_id
+         WHERE t.trip_id = ?`
+      )
+      .get(tripId) as
+      | (TripRow & {
+          route_short_name: string;
+          route_long_name: string;
+          route_color: string | null;
+          geometry_json: string | null;
+          total_distance_meters: number | null;
+        })
+      | undefined;
+    return row ?? null;
+  }
+
+  getStopTimesForTripDetailed(tripId: string): {
+    sequence: number;
+    stopId: string;
+    stopCode: string | null;
+    stopName: string;
+    lat: number;
+    lng: number;
+    arrivalSec: number;
+    departureSec: number;
+    dwellSec: number;
+    arrivalTimeStr: string;
+    departureTimeStr: string;
+    distanceMeters: number | null;
+  }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT st.stop_sequence, COALESCE(st.stop_id, '') as stop_id,
+                s.stop_code,
+                COALESCE(s.stop_name, st.stop_id, '') as stop_name,
+                COALESCE(s.stop_lat, 0) as stop_lat,
+                COALESCE(s.stop_lon, 0) as stop_lon,
+                COALESCE(st.arrival_timestamp, 0) as arrival_sec,
+                COALESCE(st.departure_timestamp, 0) as departure_sec,
+                COALESCE(st.arrival_time, '') as arrival_time_str,
+                COALESCE(st.departure_time, '') as departure_time_str,
+                ps.distance_meters
+         FROM stop_times st
+         JOIN stops s ON st.stop_id = s.stop_id
+         LEFT JOIN trip_enrichment te ON st.trip_id = te.trip_id
+         LEFT JOIN pattern_stops ps ON ps.pattern_id = te.pattern_id AND ps.stop_id = st.stop_id AND ps.stop_sequence = st.stop_sequence
+         WHERE st.trip_id = ?
+         ORDER BY st.stop_sequence ASC`
+      )
+      .all(tripId) as {
+      stop_sequence: number;
+      stop_id: string;
+      stop_code: string | null;
+      stop_name: string;
+      stop_lat: number;
+      stop_lon: number;
+      arrival_sec: number;
+      departure_sec: number;
+      arrival_time_str: string;
+      departure_time_str: string;
+      distance_meters: number | null;
+    }[];
+
+    return rows.map((r) => ({
+      sequence: r.stop_sequence,
+      stopId: r.stop_id,
+      stopCode: r.stop_code,
+      stopName: r.stop_name,
+      lat: r.stop_lat,
+      lng: r.stop_lon,
+      arrivalSec: r.arrival_sec,
+      departureSec: r.departure_sec,
+      dwellSec: Math.max(0, r.departure_sec - r.arrival_sec),
+      arrivalTimeStr: r.arrival_time_str,
+      departureTimeStr: r.departure_time_str,
+      distanceMeters: r.distance_meters,
+    }));
+  }
+
   getStopTimesForTrips(tripIds: string[]): Map<
     string,
     {
@@ -337,6 +510,7 @@ export class TransportRepository {
       stopName: string;
       arrivalSec: number;
       departureSec: number;
+      dwellSec: number;
       arrivalTimeStr: string;
       departureTimeStr: string;
     }[]
@@ -349,6 +523,7 @@ export class TransportRepository {
         stopName: string;
         arrivalSec: number;
         departureSec: number;
+        dwellSec: number;
         arrivalTimeStr: string;
         departureTimeStr: string;
       }[]
@@ -392,6 +567,7 @@ export class TransportRepository {
         stopName: r.stop_name,
         arrivalSec: r.arrival_sec,
         departureSec: r.departure_sec,
+        dwellSec: Math.max(0, r.departure_sec - r.arrival_sec),
         arrivalTimeStr: r.arrival_time_str,
         departureTimeStr: r.departure_time_str,
       });

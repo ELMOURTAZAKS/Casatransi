@@ -192,3 +192,152 @@ test('PredictionAdapter integrates with external Python FastAPI endpoint when av
     await srv.close();
   }
 });
+
+test('Overview, empty-date no-fallback, trip detail, and incidents CRUD persist across SQLite reopen', async () => {
+  const cfg = loadServerConfig();
+  const tempDir = fs.mkdtempSync('/tmp/casatransit-int-');
+  const tempDb = `${tempDir}/casabus-test.sqlite`;
+  fs.copyFileSync(cfg.gtfsSqlitePath, tempDb);
+
+  try {
+    const ctx1 = await createApiAppAsync({
+      feedZipPath: cfg.gtfsFeedPath,
+      provenancePath: cfg.gtfsProvenancePath,
+      sqlitePath: tempDb,
+      xgboostServiceUrl: null,
+    });
+    const srv1 = await startTestServer(ctx1.app);
+    let createdIncidentId = '';
+
+    try {
+      // 1. Overview on valid historical weekday (2026-06-24)
+      const ovValidRes = await fetch(`${srv1.baseUrl}/api/v1/analytics/overview?date=2026-06-24&clockSec=30600`);
+      assert.equal(ovValidRes.status, 200);
+      const ovValid = (await ovValidRes.json()) as {
+        activeServiceIds: string[];
+        kpis: { totalRoutesCount: number; scheduledTripsCount: number; activeTripsAtClockCount: number };
+        feedValidity: { isWithinFeedValidity: boolean };
+        telemetryStatus: { available: boolean };
+        lines: unknown[];
+      };
+      assert.equal(ovValid.feedValidity.isWithinFeedValidity, true);
+      assert.deepEqual(ovValid.activeServiceIds, ['SVC_WEEKDAY']);
+      assert.equal(ovValid.kpis.totalRoutesCount, 62);
+      assert.equal(ovValid.lines.length, 62);
+      assert.ok(ovValid.kpis.scheduledTripsCount > 1000);
+      assert.ok(ovValid.kpis.activeTripsAtClockCount > 10);
+      assert.equal(ovValid.telemetryStatus.available, false);
+
+      // 2. Overview on expired date (2026-12-07) must return 0 services and NEVER fall back to weekday
+      const ovEmptyRes = await fetch(`${srv1.baseUrl}/api/v1/analytics/overview?date=2026-12-07&clockSec=30600`);
+      assert.equal(ovEmptyRes.status, 200);
+      const ovEmpty = (await ovEmptyRes.json()) as {
+        activeServiceIds: string[];
+        kpis: { scheduledTripsCount: number; activeTripsAtClockCount: number };
+        feedValidity: { isWithinFeedValidity: boolean };
+      };
+      assert.equal(ovEmpty.feedValidity.isWithinFeedValidity, false);
+      assert.deepEqual(ovEmpty.activeServiceIds, []);
+      assert.equal(ovEmpty.kpis.scheduledTripsCount, 0);
+      assert.equal(ovEmpty.kpis.activeTripsAtClockCount, 0);
+
+      // Empty date on scheduled animation must also return 0 vehicles
+      const animEmptyRes = await fetch(
+        `${srv1.baseUrl}/api/v1/scheduling/animation/vehicles?lineId=L139&date=2026-12-07&clockSec=30600`
+      );
+      const animEmpty = (await animEmptyRes.json()) as { serviceIdsUsed: string[]; vehicles: unknown[] };
+      assert.deepEqual(animEmpty.serviceIdsUsed, []);
+      assert.equal(animEmpty.vehicles.length, 0);
+
+      // 3. Trip detail endpoint from active L139 vehicle
+      const animRes = await fetch(
+        `${srv1.baseUrl}/api/v1/scheduling/animation/vehicles?lineId=L139&date=2026-06-24&clockSec=30600`
+      );
+      const anim = (await animRes.json()) as { vehicles: { tripId: string }[] };
+      assert.ok(anim.vehicles.length > 0);
+      const sampleTripId = anim.vehicles[0].tripId;
+
+      const tripRes = await fetch(
+        `${srv1.baseUrl}/api/v1/scheduling/trips/${encodeURIComponent(sampleTripId)}?clockSec=30600`
+      );
+      assert.equal(tripRes.status, 200);
+      const tripDetail = (await tripRes.json()) as {
+        tripId: string;
+        routeId: string;
+        stopTimes: unknown[];
+        telemetryHonesty: { telemetryAvailable: boolean };
+      };
+      assert.equal(tripDetail.tripId, sampleTripId);
+      assert.equal(tripDetail.routeId, 'L139');
+      assert.ok(tripDetail.stopTimes.length > 5);
+      assert.equal(tripDetail.telemetryHonesty.telemetryAvailable, false);
+
+      // 4. Incidents CRUD + lifecycle
+      const list0Res = await fetch(`${srv1.baseUrl}/api/v1/incidents`);
+      const list0 = (await list0Res.json()) as { incidents: unknown[] };
+      assert.equal(list0.incidents.length, 0);
+
+      const createRes = await fetch(`${srv1.baseUrl}/api/v1/incidents`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Ralentissement Boulevard Zerktouni',
+          description: 'Travaux de voirie signalés sur le corridor L001.',
+          severity: 'warning',
+          category: 'corridor_delay',
+          routeId: 'L001',
+          tripId: sampleTripId,
+          serviceDate: '2026-06-24',
+          reportedAtSec: 30600,
+        }),
+      });
+      assert.equal(createRes.status, 201);
+      const created = (await createRes.json()) as { id: string; status: string };
+      createdIncidentId = created.id;
+      assert.equal(created.status, 'open');
+
+      const ackRes = await fetch(`${srv1.baseUrl}/api/v1/incidents/${createdIncidentId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'acknowledged', summary: 'Pris en charge par le poste' }),
+      });
+      assert.equal(ackRes.status, 200);
+      const acked = (await ackRes.json()) as { status: string };
+      assert.equal(acked.status, 'acknowledged');
+
+      const noteRes = await fetch(`${srv1.baseUrl}/api/v1/incidents/${createdIncidentId}/notes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: 'Déviation temporaire annoncée aux conducteurs.' }),
+      });
+      assert.equal(noteRes.status, 201);
+    } finally {
+      await srv1.close();
+    }
+
+    // Reopen against same SQLite file to verify persistence across reloads/restarts
+    const ctx2 = await createApiAppAsync({
+      feedZipPath: cfg.gtfsFeedPath,
+      provenancePath: cfg.gtfsProvenancePath,
+      sqlitePath: tempDb,
+      xgboostServiceUrl: null,
+    });
+    const srv2 = await startTestServer(ctx2.app);
+    try {
+      const checkRes = await fetch(`${srv2.baseUrl}/api/v1/incidents/${createdIncidentId}`);
+      assert.equal(checkRes.status, 200);
+      const reloaded = (await checkRes.json()) as {
+        id: string;
+        status: string;
+        notes: { body: string }[];
+      };
+      assert.equal(reloaded.status, 'acknowledged');
+      assert.equal(reloaded.notes.length, 1);
+      assert.match(reloaded.notes[0].body, /Déviation temporaire/);
+    } finally {
+      await srv2.close();
+    }
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});

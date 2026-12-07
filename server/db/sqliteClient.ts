@@ -61,6 +61,51 @@ CREATE INDEX IF NOT EXISTS idx_stop_times_trip_seq ON stop_times(trip_id, stop_s
 CREATE INDEX IF NOT EXISTS idx_stop_times_stop ON stop_times(stop_id);
 `;
 
+export const CASATRANSIT_APP_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS incidents (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  category TEXT NOT NULL,
+  status TEXT NOT NULL,
+  evidence_kind TEXT NOT NULL,
+  route_id TEXT,
+  pattern_id TEXT,
+  trip_id TEXT,
+  stop_id TEXT,
+  service_date TEXT NOT NULL,
+  reported_at_sec INTEGER NOT NULL,
+  created_at_iso TEXT NOT NULL,
+  updated_at_iso TEXT NOT NULL,
+  resolution_summary TEXT
+);
+
+CREATE TABLE IF NOT EXISTS incident_notes (
+  id TEXT PRIMARY KEY,
+  incident_id TEXT NOT NULL,
+  author TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at_iso TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS incident_events (
+  id TEXT PRIMARY KEY,
+  incident_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  actor TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  created_at_iso TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_incidents_status_severity ON incidents(status, severity, updated_at_iso DESC);
+CREATE INDEX IF NOT EXISTS idx_incidents_route ON incidents(route_id, updated_at_iso DESC);
+CREATE INDEX IF NOT EXISTS idx_incident_notes_incident ON incident_notes(incident_id, created_at_iso ASC);
+CREATE INDEX IF NOT EXISTS idx_incident_events_incident ON incident_events(incident_id, created_at_iso ASC);
+`;
+
 export function openSqliteDatabase(sqlitePath: string): DatabaseSync {
   if (dbInstance && dbPathInUse === sqlitePath) {
     return dbInstance;
@@ -74,6 +119,11 @@ export function openSqliteDatabase(sqlitePath: string): DatabaseSync {
 
 export function ensureEnrichmentSchema(db: DatabaseSync): void {
   db.exec(CASATRANSIT_ENRICHMENT_SCHEMA_SQL);
+  db.exec(CASATRANSIT_APP_SCHEMA_SQL);
+}
+
+export function ensureAppSchema(db: DatabaseSync): void {
+  db.exec(CASATRANSIT_APP_SCHEMA_SQL);
 }
 
 export function resetEnrichmentSchema(db: DatabaseSync): void {
@@ -84,6 +134,7 @@ export function resetEnrichmentSchema(db: DatabaseSync): void {
     DROP TABLE IF EXISTS import_metadata;
   `);
   db.exec(CASATRANSIT_ENRICHMENT_SCHEMA_SQL);
+  db.exec(CASATRANSIT_APP_SCHEMA_SQL);
 }
 
 export function closeSqliteDatabase(): void {

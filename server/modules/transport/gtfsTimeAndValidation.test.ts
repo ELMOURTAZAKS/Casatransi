@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatSecToGtfsTime, parseGtfsTimeSec } from './gtfsTime.ts';
+import {
+  formatCompactDateFr,
+  formatSecToGtfsTime,
+  isIsoDateWithinGtfsRange,
+  parseGtfsTimeSec,
+} from './gtfsTime.ts';
 import { validateGtfsDataset, type RawGtfsTables } from './gtfsValidator.ts';
 import { validateOutboundServiceUrl } from '../../config/env.ts';
 
@@ -11,6 +16,12 @@ test('parseGtfsTimeSec supports standard and overnight >=24:00:00 GTFS times', (
   assert.equal(formatSecToGtfsTime(25 * 3600 + 5 * 60 + 10), '25:05:10');
   assert.equal(parseGtfsTimeSec('99:00:00'), null);
   assert.equal(parseGtfsTimeSec('bad'), null);
+});
+
+test('isIsoDateWithinGtfsRange accurately evaluates active vs expired dates', () => {
+  assert.equal(isIsoDateWithinGtfsRange('2026-06-24', '20260508', '20260629'), true);
+  assert.equal(isIsoDateWithinGtfsRange('2026-12-07', '20260508', '20260629'), false);
+  assert.equal(formatCompactDateFr('20260629'), '29/06/2026');
 });
 
 test('validateGtfsDataset flags non-monotonic & incomplete trips while keeping valid overnight trips', () => {

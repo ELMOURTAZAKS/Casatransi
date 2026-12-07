@@ -1,74 +1,59 @@
-import { useEffect, useState } from 'react';
 import { transitApi } from '../../../lib/api/transitApi';
-import type { ScheduledAnimationResponseDto } from '../../../types/api';
+import { useApiQuery } from '../../../lib/query/useApiQuery';
+import { useTransitStore } from '../../../store/useTransitStore';
 
 export function useScheduledAnimation(options: {
   lineId: string | null;
   patternId: string | null;
   serviceId: string;
-  initialClockSec?: number;
+  date: string;
 }) {
-  const [clockSec, setClockSec] = useState(options.initialClockSec ?? 8 * 3600 + 30 * 60);
-  const [playing, setPlaying] = useState(true);
-  const [speedMultiplier, setSpeedMultiplier] = useState<1 | 5 | 15>(5);
-  const [data, setData] = useState<ScheduledAnimationResponseDto | null>(null);
-  const [loading, setLoading] = useState(false);
+  const {
+    operatingClockSec,
+    setOperatingClockSec,
+    clockPlaying,
+    setClockPlaying,
+    clockSpeed,
+    setClockSpeed,
+  } = useTransitStore();
 
-  // Advance clock smoothly when playing (respecting prefers-reduced-motion)
-  useEffect(() => {
-    if (!playing || !options.lineId) return;
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+  const serviceParam =
+    options.serviceId && options.serviceId !== 'ALL' && options.serviceId !== 'AUTO_DATE'
+      ? options.serviceId
+      : undefined;
+  const dateParam = options.date || undefined;
+  const clockBucket = Math.floor(operatingClockSec / 2) * 2;
 
-    const timer = window.setInterval(() => {
-      setClockSec((prev) => {
-        const next = prev + speedMultiplier;
-        return next > 23 * 3600 ? 6 * 3600 : next;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [playing, speedMultiplier, options.lineId]);
-
-  useEffect(() => {
-    if (!options.lineId) return;
-    const controller = new AbortController();
-    setLoading(true);
-    transitApi
-      .getScheduledAnimationVehicles(
+  const animQuery = useApiQuery(
+    options.lineId
+      ? `anim:line:${options.lineId}:${options.patternId ?? 'all'}:${serviceParam ?? 'auto'}:${dateParam ?? 'all'}:${clockBucket}`
+      : null,
+    (signal) =>
+      transitApi.getScheduledAnimationVehicles(
         {
-          lineId: options.lineId,
+          lineId: options.lineId!,
           patternId: options.patternId ?? undefined,
-          serviceId: options.serviceId !== 'ALL' ? options.serviceId : undefined,
-          clockSec,
-          limit: 30,
+          serviceId: serviceParam,
+          date: dateParam,
+          clockSec: operatingClockSec,
+          limit: 40,
         },
-        controller.signal
-      )
-      .then((res) => {
-        setData(res);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if ((err as Error).name !== 'AbortError') {
-          setLoading(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [options.lineId, options.patternId, options.serviceId, clockSec]);
+        signal
+      ),
+    { enabled: Boolean(options.lineId), staleTimeMs: 1500, keepPreviousData: true }
+  );
 
   return {
-    clockSec,
-    setClockSec,
-    playing,
-    setPlaying,
-    speedMultiplier,
-    setSpeedMultiplier,
-    vehicles: data?.vehicles ?? [],
-    serviceIdUsed: data?.serviceIdUsed ?? 'SVC_WEEKDAY',
-    note: data?.note ?? '',
-    loading,
+    clockSec: operatingClockSec,
+    setClockSec: setOperatingClockSec,
+    playing: clockPlaying,
+    setPlaying: setClockPlaying,
+    speedMultiplier: clockSpeed,
+    setSpeedMultiplier: setClockSpeed,
+    vehicles: animQuery.data?.vehicles ?? [],
+    serviceIdUsed: animQuery.data?.serviceIdUsed ?? 'Aucun service',
+    serviceIdsUsed: animQuery.data?.serviceIdsUsed ?? [],
+    note: animQuery.data?.note ?? '',
+    loading: animQuery.loading,
   };
 }

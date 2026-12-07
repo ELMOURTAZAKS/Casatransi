@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { GtfsInitializingError, transitApi } from '../../../lib/api/transitApi';
-import type { LinesCatalogResponseDto, NetworkMetaDto } from '../../../types/api';
+import { transitApi } from '../../../lib/api/transitApi';
+import { useApiQuery } from '../../../lib/query/useApiQuery';
 
 export interface UseLinesCatalogOptions {
   search: string;
@@ -9,71 +9,48 @@ export interface UseLinesCatalogOptions {
 }
 
 export function useLinesCatalog(options: UseLinesCatalogOptions) {
-  const [meta, setMeta] = useState<NetworkMetaDto | null>(null);
-  const [catalog, setCatalog] = useState<LinesCatalogResponseDto | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [retryTick, setRetryTick] = useState(0);
+  const [debouncedSearch, setDebouncedSearch] = useState(options.search);
 
   useEffect(() => {
-    const controller = new AbortController();
-    let retryTimer: number | undefined;
-
-    transitApi
-      .getNetworkMeta(controller.signal)
-      .then((res) => setMeta(res))
-      .catch((err) => {
-        if ((err as Error).name === 'AbortError') return;
-        if (err instanceof GtfsInitializingError && err.gtfsPhase !== 'unavailable') {
-          retryTimer = window.setTimeout(() => setRetryTick((t) => t + 1), 2200);
-          return;
-        }
-        setError((err as Error).message);
-      });
-
-    return () => {
-      if (retryTimer) window.clearTimeout(retryTimer);
-      controller.abort();
-    };
-  }, [retryTick]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    let retryTimer: number | undefined;
-
     const timer = window.setTimeout(() => {
-      transitApi
-        .getLinesCatalog(
-          {
-            search: options.search.trim() || undefined,
-            serviceId: options.serviceId !== 'ALL' ? options.serviceId : undefined,
-            date: options.date || undefined,
-          },
-          controller.signal
-        )
-        .then((res) => {
-          setCatalog(res);
-          setLoading(false);
-        })
-        .catch((err) => {
-          if ((err as Error).name === 'AbortError') return;
-          if (err instanceof GtfsInitializingError && err.gtfsPhase !== 'unavailable') {
-            retryTimer = window.setTimeout(() => setRetryTick((t) => t + 1), 2200);
-            return;
-          }
-          setError((err as Error).message);
-          setLoading(false);
-        });
-    }, 120);
+      setDebouncedSearch(options.search.trim());
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [options.search]);
 
-    return () => {
-      window.clearTimeout(timer);
-      if (retryTimer) window.clearTimeout(retryTimer);
-      controller.abort();
-    };
-  }, [options.search, options.serviceId, options.date, retryTick]);
+  const serviceParam =
+    options.serviceId && options.serviceId !== 'ALL' && options.serviceId !== 'AUTO_DATE'
+      ? options.serviceId
+      : undefined;
+  const dateParam = options.date || undefined;
 
-  return { meta, catalog, loading, error };
+  const metaQuery = useApiQuery(
+    'network:meta',
+    (signal) => transitApi.getNetworkMeta(signal),
+    { staleTimeMs: 120_000 }
+  );
+
+  const catalogKey = `lines:catalog:${debouncedSearch}:${serviceParam ?? 'auto'}:${dateParam ?? 'all'}`;
+  const catalogQuery = useApiQuery(
+    catalogKey,
+    (signal) =>
+      transitApi.getLinesCatalog(
+        {
+          search: debouncedSearch || undefined,
+          serviceId: serviceParam,
+          date: dateParam,
+        },
+        signal
+      ),
+    { staleTimeMs: 30_000, keepPreviousData: true }
+  );
+
+  return {
+    meta: metaQuery.data,
+    catalog: catalogQuery.data,
+    loading: catalogQuery.loading || metaQuery.loading,
+    bootingMessage: catalogQuery.bootingMessage ?? metaQuery.bootingMessage,
+    error: catalogQuery.error ?? metaQuery.error,
+    refetch: catalogQuery.refetch,
+  };
 }

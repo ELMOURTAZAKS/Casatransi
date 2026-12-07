@@ -38,8 +38,9 @@ interface LineMapPanelProps {
   playing: boolean;
   speedMultiplier: 1 | 5 | 15;
   selectedStopId: string | null;
+  selectedStopSeq?: number | null;
   selectedVehicleKey: string | null;
-  onSelectStop: (stopId: string) => void;
+  onSelectStop: (stopId: string, stopSeq?: number) => void;
   onSelectVehicle: (vehicleKey: string) => void;
   onTogglePlay: () => void;
   onSetClockSec: (sec: number) => void;
@@ -78,6 +79,7 @@ export const LineMapPanel: React.FC<LineMapPanelProps> = ({
   playing,
   speedMultiplier,
   selectedStopId,
+  selectedStopSeq,
   selectedVehicleKey,
   onSelectStop,
   onSelectVehicle,
@@ -206,8 +208,10 @@ export const LineMapPanel: React.FC<LineMapPanelProps> = ({
         });
 
         map.on('click', 'line-stops-circle', (e: maplibregl.MapLayerMouseEvent) => {
-          const sid = e.features?.[0]?.properties?.stopId;
-          if (sid) onSelectStopRef.current(String(sid));
+          const props = e.features?.[0]?.properties;
+          const sid = props?.stopId;
+          const seq = props?.sequence !== undefined ? Number(props.sequence) : undefined;
+          if (sid) onSelectStopRef.current(String(sid), Number.isFinite(seq) ? seq : undefined);
         });
         map.on('mouseenter', 'line-stops-circle', () => {
           if (map) map.getCanvas().style.cursor = 'pointer';
@@ -289,14 +293,18 @@ export const LineMapPanel: React.FC<LineMapPanelProps> = ({
           type: 'Feature',
           properties: {
             stopId: s.stopId,
+            sequence: s.sequence,
             name: s.stopName,
-            isSelected: s.stopId === selectedStopId,
+            isSelected:
+              selectedStopSeq !== undefined && selectedStopSeq !== null
+                ? s.sequence === selectedStopSeq && s.stopId === selectedStopId
+                : s.stopId === selectedStopId,
           },
           geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
         })),
       });
     }
-  }, [mapReady, isSchematic, pattern, routeColor, selectedStopId]);
+  }, [mapReady, isSchematic, pattern, routeColor, selectedStopId, selectedStopSeq]);
 
   // Fit bounds when pattern ID changes
   useEffect(() => {
@@ -551,17 +559,20 @@ export const LineMapPanel: React.FC<LineMapPanelProps> = ({
             />
             {pattern.stops.map((s) => {
               const p = schematicLayout(s.lng, s.lat);
-              const isSel = s.stopId === selectedStopId;
+              const isSel =
+                selectedStopSeq !== undefined && selectedStopSeq !== null
+                  ? s.sequence === selectedStopSeq && s.stopId === selectedStopId
+                  : s.stopId === selectedStopId;
               return (
                 <circle
-                  key={s.stopId}
+                  key={`${s.sequence}-${s.stopId}`}
                   cx={p.x}
                   cy={p.y}
                   r={isSel ? 6 : 4}
                   fill={isSel ? '#F5C400' : '#FFFFFF'}
                   stroke="#1C2126"
                   strokeWidth={1.75}
-                  onClick={() => onSelectStop(s.stopId)}
+                  onClick={() => onSelectStop(s.stopId, s.sequence)}
                   className="cursor-pointer"
                 />
               );

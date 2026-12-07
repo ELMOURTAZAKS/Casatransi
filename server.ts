@@ -13,6 +13,7 @@ import { createPredictionRouter } from './server/modules/prediction/prediction.r
 import { createAnalyticsRouter } from './server/modules/analytics/analytics.routes.ts';
 import { createSimulationRouter } from './server/modules/simulation/simulation.routes.ts';
 import { createOptimizationRouter } from './server/modules/optimization/optimization.routes.ts';
+import { createIncidentsRouter } from './server/modules/incidents/incidents.routes.ts';
 
 export interface BackendContext {
   app: express.Express;
@@ -91,6 +92,10 @@ export function createApiApp(options?: {
   app.use(
     '/api/v1/analytics',
     createAnalyticsRouter(() => bootstrap.getState())
+  );
+  app.use(
+    '/api/v1/incidents',
+    createIncidentsRouter(() => bootstrap.getState())
   );
   app.use('/api/v1/simulation', createSimulationRouter());
   app.use('/api/v1/optimization', createOptimizationRouter());

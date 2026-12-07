@@ -60,6 +60,7 @@ export interface BusLineSummaryDto {
   patternCount: number;
   directionCount: number;
   validTripCount: number;
+  validTripCountOnDate: number;
   totalTripCount: number;
   flaggedTripCount: number;
   primaryDistanceMeters: number;
@@ -74,6 +75,7 @@ export interface BusLineSummaryDto {
     distanceMeters: number;
     medianDurationSec: number;
     validTripCount: number;
+    validTripCountOnDate: number;
   }[];
 }
 
@@ -102,6 +104,7 @@ export interface RoutePatternDetailDto {
   shapeId: string | null;
   stopCount: number;
   validTripCount: number;
+  validTripCountOnDate: number;
   totalDistanceMeters: number;
   medianDurationSec: number;
   scheduledCommercialSpeedKmh: number | null;
@@ -115,6 +118,7 @@ export interface BusLineDetailDto {
   line: BusLineSummaryDto;
   patterns: RoutePatternDetailDto[];
   calendars: CalendarInfoDto[];
+  activeServiceIdsFilter: string[] | null;
   dataHonesty: {
     scheduleSource: 'GTFS_STATIC_CASABUS';
     observedHistoricalAvailable: false;
@@ -132,12 +136,15 @@ export interface ScheduledTripDto {
   startSec: number;
   endSec: number;
   durationSec: number;
+  runningDurationSec: number;
+  dwellTotalSec: number;
   stopTimes: {
     sequence: number;
     stopId: string;
     stopName: string;
     arrivalSec: number;
     departureSec: number;
+    dwellSec: number;
     arrivalTimeStr: string;
     departureTimeStr: string;
   }[];

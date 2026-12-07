@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { LineIdParamSchema, LineScheduleQuerySchema } from '../transport/transport.dto.ts';
 import type { GtfsRuntimeState } from '../transport/gtfsBootstrap.ts';
 
@@ -22,6 +23,21 @@ export function createAnalyticsRouter(getState: () => GtfsRuntimeState): Router 
   router.get('/network/summary', (_req, res) => {
     const service = getState().analyticsService!;
     res.json(service.getNetworkSummary());
+  });
+
+  router.get('/overview', (req, res) => {
+    const service = getState().analyticsService!;
+    const qSchema = z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      clockSec: z.coerce.number().int().min(0).max(48 * 3600).optional(),
+      serviceId: z.string().max(40).optional(),
+    });
+    const parsed = qSchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid overview query parameters' });
+      return;
+    }
+    res.json(service.getNetworkOverview(parsed.data));
   });
 
   router.get('/lines/:lineId/stringline', (req, res) => {

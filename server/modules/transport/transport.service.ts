@@ -28,6 +28,10 @@ export class TransportService {
     this.repo = repo;
   }
 
+  getRepository(): TransportRepository {
+    return this.repo;
+  }
+
   getNetworkMeta() {
     const { provenance, validation } = this.repo.getImportMetadata();
     const calendars = this.repo.listCalendars();
@@ -65,6 +69,14 @@ export class TransportService {
     const allPatterns = this.repo.listAllPatterns();
     const tripStats = this.repo.getRouteTripStats();
     const activeServiceIds = this.resolveActiveServiceIds(filters);
+    const routeCountsOnDate =
+      activeServiceIds !== undefined
+        ? this.repo.getRouteValidTripCountsByService(activeServiceIds)
+        : undefined;
+    const patternCountsOnDate =
+      activeServiceIds !== undefined
+        ? this.repo.getPatternTripCountsByService(activeServiceIds)
+        : undefined;
 
     const patternsByRoute = new Map<string, PatternRow[]>();
     for (const p of allPatterns) {
@@ -80,7 +92,14 @@ export class TransportService {
     const stopMatchedRoutes = q ? this.repo.getRouteIdsMatchingStopQuery(q) : null;
 
     const allSummaries: BusLineSummaryDto[] = routes.map((r) =>
-      this.toLineSummary(r, patternsByRoute.get(r.route_id) ?? [], tripStats.get(r.route_id), activeServiceIds)
+      this.toLineSummary(
+        r,
+        patternsByRoute.get(r.route_id) ?? [],
+        tripStats.get(r.route_id),
+        activeServiceIds,
+        routeCountsOnDate?.get(r.route_id),
+        patternCountsOnDate
+      )
     );
 
     const filtered = allSummaries.filter((line) => {
@@ -111,7 +130,23 @@ export class TransportService {
     const patternRows = this.repo.listPatternsByRoute(route.route_id);
     const tripStats = this.repo.getRouteTripStats().get(route.route_id);
     const activeServiceIds = this.resolveActiveServiceIds(options);
-    const summary = this.toLineSummary(route, patternRows, tripStats, activeServiceIds);
+    const routeCountsOnDate =
+      activeServiceIds !== undefined
+        ? this.repo.getRouteValidTripCountsByService(activeServiceIds)
+        : undefined;
+    const patternCountsOnDate =
+      activeServiceIds !== undefined
+        ? this.repo.getPatternTripCountsByService(activeServiceIds)
+        : undefined;
+
+    const summary = this.toLineSummary(
+      route,
+      patternRows,
+      tripStats,
+      activeServiceIds,
+      routeCountsOnDate?.get(route.route_id),
+      patternCountsOnDate
+    );
 
     const patterns: RoutePatternDetailDto[] = patternRows.map((pat) => {
       const psRows = this.repo.getPatternStops(pat.pattern_id);
@@ -160,6 +195,7 @@ export class TransportService {
         shapeId: pat.shape_id,
         stopCount: pat.stop_count,
         validTripCount: pat.valid_trip_count,
+        validTripCountOnDate: bounds.validTripCount,
         totalDistanceMeters: pat.total_distance_meters,
         medianDurationSec: pat.median_duration_sec,
         scheduledCommercialSpeedKmh: speedKmh,
@@ -174,6 +210,7 @@ export class TransportService {
       line: summary,
       patterns,
       calendars: this.repo.listCalendars(),
+      activeServiceIdsFilter: activeServiceIds ?? null,
       dataHonesty: {
         scheduleSource: 'GTFS_STATIC_CASABUS',
         observedHistoricalAvailable: false,
@@ -213,22 +250,32 @@ export class TransportService {
     const tripRows = this.repo.listValidTripsForPattern(
       chosenPattern.pattern_id,
       activeServiceIds,
-      options.limit ?? 200
+      options.limit ?? 240
     );
     const stopTimesMap = this.repo.getStopTimesForTrips(tripRows.map((t) => t.trip_id));
 
-    const trips: ScheduledTripDto[] = tripRows.map((t) => ({
-      tripId: t.trip_id,
-      routeId: t.route_id,
-      serviceId: t.service_id,
-      directionId: t.direction_id,
-      patternId: t.pattern_id ?? chosenPattern.pattern_id,
-      headsign: t.trip_headsign ?? chosenPattern.headsign,
-      startSec: t.start_sec ?? 0,
-      endSec: t.end_sec ?? 0,
-      durationSec: Math.max(0, (t.end_sec ?? 0) - (t.start_sec ?? 0)),
-      stopTimes: stopTimesMap.get(t.trip_id) ?? [],
-    }));
+    const trips: ScheduledTripDto[] = tripRows.map((t) => {
+      const stopTimes = stopTimesMap.get(t.trip_id) ?? [];
+      const durationSec = Math.max(0, (t.end_sec ?? 0) - (t.start_sec ?? 0));
+      const dwellTotalSec = stopTimes.reduce((acc, st, i) => {
+        if (i === 0 || i === stopTimes.length - 1) return acc;
+        return acc + st.dwellSec;
+      }, 0);
+      return {
+        tripId: t.trip_id,
+        routeId: t.route_id,
+        serviceId: t.service_id,
+        directionId: t.direction_id,
+        patternId: t.pattern_id ?? chosenPattern.pattern_id,
+        headsign: t.trip_headsign ?? chosenPattern.headsign,
+        startSec: t.start_sec ?? 0,
+        endSec: t.end_sec ?? 0,
+        durationSec,
+        runningDurationSec: Math.max(0, durationSec - dwellTotalSec),
+        dwellTotalSec,
+        stopTimes,
+      };
+    });
 
     return {
       routeId: route.route_id,
@@ -246,7 +293,9 @@ export class TransportService {
     route: RouteRow,
     patterns: PatternRow[],
     stats: { totalTrips: number; validTrips: number; serviceIds: Set<string> } | undefined,
-    activeServiceIds: string[] | undefined
+    activeServiceIds: string[] | undefined,
+    routeValidTripsOnDate: number | undefined,
+    patternCountsOnDate: Map<string, number> | undefined
   ): BusLineSummaryDto {
     const dirIds = new Set(patterns.map((p) => p.direction_id));
     const primary = patterns[0];
@@ -254,8 +303,11 @@ export class TransportService {
     const validTrips = stats?.validTrips ?? 0;
     const serviceIds = stats ? [...stats.serviceIds].sort() : [];
     const activeOnSelectedService =
-      !activeServiceIds ||
-      activeServiceIds.some((sid) => serviceIds.includes(sid));
+      activeServiceIds === undefined
+        ? validTrips > 0
+        : activeServiceIds.length > 0 &&
+          activeServiceIds.some((sid) => serviceIds.includes(sid)) &&
+          (routeValidTripsOnDate ?? 0) > 0;
 
     return {
       routeId: route.route_id,
@@ -269,6 +321,8 @@ export class TransportService {
       patternCount: patterns.length,
       directionCount: dirIds.size,
       validTripCount: validTrips,
+      validTripCountOnDate:
+        activeServiceIds !== undefined ? (routeValidTripsOnDate ?? 0) : validTrips,
       totalTripCount: totalTrips,
       flaggedTripCount: Math.max(0, totalTrips - validTrips),
       primaryDistanceMeters: primary?.total_distance_meters ?? 0,
@@ -283,6 +337,10 @@ export class TransportService {
         distanceMeters: p.total_distance_meters,
         medianDurationSec: p.median_duration_sec,
         validTripCount: p.valid_trip_count,
+        validTripCountOnDate:
+          patternCountsOnDate !== undefined
+            ? (patternCountsOnDate.get(p.pattern_id) ?? 0)
+            : p.valid_trip_count,
       })),
     };
   }

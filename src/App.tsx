@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StaffShell } from './components/shell/StaffShell';
 import { AdminView } from './features/admin/AdminView';
 import { ControlCenterView } from './features/control/ControlCenterView';
@@ -12,87 +12,127 @@ import { PerformanceView } from './features/performance/PerformanceView';
 import { ServicePlansView } from './features/plans/ServicePlansView';
 import { ReplayView } from './features/replay/ReplayView';
 import { SimLabView } from './features/simlab/SimLabView';
+import { TripVehicleDetailView } from './features/vehicles/TripVehicleDetailView';
+import { parseAppPath, serializeAppPath } from './lib/routing/appRoutes';
 import { useTransitStore } from './store/useTransitStore';
-import type { RouteCode } from './types/transit';
-
-function parseLinesPath(pathname: string): { isLines: boolean; lineCode: RouteCode | null } {
-  const clean = pathname.replace(/\/+$/, '');
-  if (clean === '/lines') {
-    return { isLines: true, lineCode: null };
-  }
-  const match = /^\/lines\/([A-Za-z0-9_-]+)$/.exec(clean);
-  if (match) {
-    return {
-      isLines: true,
-      lineCode: match[1].toUpperCase(),
-    };
-  }
-  return { isLines: false, lineCode: null };
-}
 
 export default function App() {
   const {
     activeSection,
+    detailView,
     selectedLineCode,
+    selectedIncidentId,
     setActiveSection,
     setSelectedLineCode,
+    setSelectedIncidentId,
+    openTripDetail,
+    openVehicleDetail,
+    closeDetailView,
+    clockPlaying,
+    clockSpeed,
+    tickOperatingClock,
     sessionActive,
     simPlaying,
     tickSimClock,
   } = useTransitStore();
 
-  // Read initial /lines or /lines/:id path and listen for browser Back/Forward
+  const initializedRef = useRef(false);
+
+  // Sync URL -> Store on initial load & browser Back/Forward
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const applyLocation = () => {
-      const parsed = parseLinesPath(window.location.pathname);
-      if (parsed.isLines) {
-        setActiveSection('lines');
+      const parsed = parseAppPath(window.location.pathname);
+      if (!parsed) return;
+      if (parsed.detailView?.kind === 'trip') {
+        openTripDetail(parsed.detailView.id);
+        return;
+      }
+      if (parsed.detailView?.kind === 'vehicle') {
+        openVehicleDetail(parsed.detailView.id);
+        return;
+      }
+      closeDetailView();
+      setActiveSection(parsed.section);
+      if (parsed.section === 'lines') {
         setSelectedLineCode(parsed.lineCode);
       }
+      if (parsed.section === 'incidents') {
+        setSelectedIncidentId(parsed.incidentId);
+      }
     };
+
     applyLocation();
+    initializedRef.current = true;
     window.addEventListener('popstate', applyLocation);
     return () => window.removeEventListener('popstate', applyLocation);
-  }, [setActiveSection, setSelectedLineCode]);
+  }, [
+    setActiveSection,
+    setSelectedLineCode,
+    setSelectedIncidentId,
+    openTripDetail,
+    openVehicleDetail,
+    closeDetailView,
+  ]);
 
-  // Keep URL synchronized with /lines and /lines/:id without disturbing non-lines sections
+  // Sync Store -> URL cleanly without losing history
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !initializedRef.current) return;
     const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
-    if (activeSection === 'lines') {
-      const targetPath = selectedLineCode ? `/lines/${selectedLineCode}` : '/lines';
-      if (currentPath !== targetPath) {
-        window.history.pushState({}, '', targetPath);
-      }
-    } else if (currentPath.startsWith('/lines')) {
-      window.history.pushState({}, '', '/');
+    const targetPath = serializeAppPath({
+      activeSection,
+      selectedLineCode,
+      selectedIncidentId,
+      detailView,
+    });
+    if (currentPath !== targetPath) {
+      window.history.pushState({}, '', targetPath);
     }
-  }, [activeSection, selectedLineCode]);
+  }, [activeSection, selectedLineCode, selectedIncidentId, detailView]);
 
-  // Simulation clock ticker when active & playing
+  // Shared operational clock ticker (respects prefers-reduced-motion)
   useEffect(() => {
-    if (!sessionActive || !simPlaying) return;
+    if (!clockPlaying) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const interval = window.setInterval(() => {
+      tickOperatingClock(clockSpeed);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [clockPlaying, clockSpeed, tickOperatingClock]);
+
+  // Legacy ticker for secondary SimLab/Replay tabs when clockPlaying is off
+  useEffect(() => {
+    if (!sessionActive || !simPlaying || clockPlaying) return;
     const interval = window.setInterval(() => {
       tickSimClock(3);
     }, 1500);
     return () => window.clearInterval(interval);
-  }, [sessionActive, simPlaying, tickSimClock]);
+  }, [sessionActive, simPlaying, clockPlaying, tickSimClock]);
 
   return (
     <StaffShell>
-      {activeSection === 'overview' && <OverviewView />}
-      {activeSection === 'lines' && <LinesExplorerView />}
-      {activeSection === 'control' && <ControlCenterView />}
-      {activeSection === 'incidents' && <IncidentsView />}
-      {activeSection === 'network' && <NetworkEditorView />}
-      {activeSection === 'fleet' && <FleetView />}
-      {activeSection === 'plans' && <ServicePlansView />}
-      {activeSection === 'optimization' && <OptimizationView />}
-      {activeSection === 'simlab' && <SimLabView />}
-      {activeSection === 'replay' && <ReplayView />}
-      {activeSection === 'performance' && <PerformanceView />}
-      {activeSection === 'admin' && <AdminView />}
+      {detailView ? (
+        <TripVehicleDetailView kind={detailView.kind} id={detailView.id} />
+      ) : (
+        <>
+          {activeSection === 'overview' && <OverviewView />}
+          {activeSection === 'lines' && <LinesExplorerView />}
+          {activeSection === 'control' && <ControlCenterView />}
+          {activeSection === 'incidents' && <IncidentsView />}
+          {activeSection === 'network' && <NetworkEditorView />}
+          {activeSection === 'fleet' && <FleetView />}
+          {activeSection === 'plans' && <ServicePlansView />}
+          {activeSection === 'optimization' && <OptimizationView />}
+          {activeSection === 'simlab' && <SimLabView />}
+          {activeSection === 'replay' && <ReplayView />}
+          {activeSection === 'performance' && <PerformanceView />}
+          {activeSection === 'admin' && <AdminView />}
+        </>
+      )}
     </StaffShell>
   );
 }

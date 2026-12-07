@@ -50,3 +50,27 @@ export function getIsoWeekdayIndex(isoDate: string): number | null {
   if (Number.isNaN(dt.getTime())) return null;
   return dt.getUTCDay(); // 0=Sunday .. 6=Saturday
 }
+
+function normalizeToCompact(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const digits = raw.replace(/[^0-9]/g, '');
+  return /^\d{8}$/.test(digits) ? digits : null;
+}
+
+export function isIsoDateWithinGtfsRange(
+  isoDate: string,
+  validFrom: string | null | undefined,
+  validUntil: string | null | undefined
+): boolean {
+  const target = normalizeToCompact(isoDate);
+  const start = normalizeToCompact(validFrom);
+  const end = normalizeToCompact(validUntil);
+  if (!target || !start || !end) return false;
+  return target >= start && target <= end;
+}
+
+export function formatCompactDateFr(raw: string | null | undefined): string {
+  const compact = normalizeToCompact(raw);
+  if (!compact) return raw ?? '—';
+  return `${compact.slice(6, 8)}/${compact.slice(4, 6)}/${compact.slice(0, 4)}`;
+}

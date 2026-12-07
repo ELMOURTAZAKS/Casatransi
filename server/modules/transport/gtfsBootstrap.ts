@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { openSqliteDatabase } from '../../db/sqliteClient.ts';
+import { ensureAppSchema, openSqliteDatabase } from '../../db/sqliteClient.ts';
 import { ensureGtfsFeedAvailable } from './gtfsFeedManager.ts';
 import { ensureGtfsImported, type GtfsProvenance } from './gtfsImporter.ts';
 import type { GtfsValidationReport } from './gtfsValidator.ts';
@@ -7,6 +7,8 @@ import { TransportRepository } from './transport.repository.ts';
 import { TransportService } from './transport.service.ts';
 import { SchedulingService } from '../scheduling/scheduling.service.ts';
 import { AnalyticsService } from '../analytics/analytics.service.ts';
+import { IncidentsRepository } from '../incidents/incidents.repository.ts';
+import { IncidentsService } from '../incidents/incidents.service.ts';
 
 export type GtfsBootstrapPhase =
   | 'initializing'
@@ -30,6 +32,7 @@ export interface GtfsRuntimeState {
   transportService: TransportService | null;
   schedulingService: SchedulingService | null;
   analyticsService: AnalyticsService | null;
+  incidentsService: IncidentsService | null;
 }
 
 export class GtfsBootstrapManager {
@@ -62,6 +65,7 @@ export class GtfsBootstrapManager {
       transportService: null,
       schedulingService: null,
       analyticsService: null,
+      incidentsService: null,
     };
   }
 
@@ -116,10 +120,18 @@ export class GtfsBootstrapManager {
       });
 
       const db = openSqliteDatabase(this.sqlitePath);
+      ensureAppSchema(db);
+      const incidentsRepo = new IncidentsRepository(db);
+      const incidentsService = new IncidentsService(incidentsRepo);
       const transportRepo = new TransportRepository(db);
       const transportService = new TransportService(transportRepo);
-      const schedulingService = new SchedulingService(db, transportService);
-      const analyticsService = new AnalyticsService(transportService, schedulingService);
+      const schedulingService = new SchedulingService(db, transportService, incidentsRepo);
+      const analyticsService = new AnalyticsService(
+        db,
+        transportService,
+        schedulingService,
+        incidentsRepo
+      );
 
       this.state = {
         phase: 'ready',
@@ -136,6 +148,7 @@ export class GtfsBootstrapManager {
         transportService,
         schedulingService,
         analyticsService,
+        incidentsService,
       };
       return this.state;
     } catch (err) {
@@ -150,6 +163,7 @@ export class GtfsBootstrapManager {
         transportService: null,
         schedulingService: null,
         analyticsService: null,
+        incidentsService: null,
       };
       return this.state;
     }

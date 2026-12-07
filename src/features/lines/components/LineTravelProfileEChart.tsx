@@ -47,7 +47,7 @@ export const LineTravelProfileEChart: React.FC<LineTravelProfileEChartProps> = (
 
     chart.setOption(
       {
-        grid: { top: 46, right: 62, bottom: 56, left: 56 },
+        grid: { top: 44, right: 62, bottom: 64, left: 56 },
         legend: {
           top: 2,
           left: 'center',
@@ -84,7 +84,7 @@ export const LineTravelProfileEChart: React.FC<LineTravelProfileEChartProps> = (
           axisLabel: {
             color: '#626D71',
             fontSize: 10,
-            rotate: 22,
+            rotate: 20,
             width: 78,
             overflow: 'truncate',
           },
@@ -107,9 +107,12 @@ export const LineTravelProfileEChart: React.FC<LineTravelProfileEChartProps> = (
             axisLabel: { color: '#626D71', fontSize: 10, fontFamily: 'IBM Plex Mono' },
           },
         ],
+        dataZoom: [
+          { type: 'inside', xAxisIndex: 0 },
+        ],
         series: [
           {
-            name: 'Segment inter-arrêts (min)',
+            name: 'Segment inter-arrêts GTFS (min)',
             type: 'bar',
             yAxisIndex: 0,
             barMaxWidth: 18,
@@ -136,8 +139,19 @@ export const LineTravelProfileEChart: React.FC<LineTravelProfileEChartProps> = (
   const isEmpty = !loading && (!data || data.stops.length === 0);
 
   return (
-    <div className="h-full w-full relative">
-      <div ref={containerRef} className="h-full w-full" />
+    <div className="h-full flex flex-col relative">
+      {data && data.stops.length > 0 && (
+        <div className="px-4 pt-2 pb-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#626D71] shrink-0">
+          <span className="font-mono-tabular">
+            Échantillon théorique : <strong className="text-[#20252A]">{data.scheduledSampleCount}</strong> course(s) ·{' '}
+            Observé AVL : <strong className="text-[#64748B]">{data.observedSampleCount} (Indisponible)</strong>
+          </span>
+          <span className="font-mono-tabular text-[#286395] font-medium">
+            Molette pour zoomer · Apache ECharts
+          </span>
+        </div>
+      )}
+      <div ref={containerRef} className="flex-1 min-h-0 w-full" />
       {loading && !data && (
         <div className="absolute inset-0 flex items-center justify-center text-[12px] text-[#626D71] bg-white/75">
           Calcul du profil de parcours GTFS…
