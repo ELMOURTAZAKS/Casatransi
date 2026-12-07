@@ -1,0 +1,132 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@layer base {
+  :root {
+    --ct-yellow: #F5C400;
+    --ct-yellow-hover: #E2B500;
+    --ct-yellow-tint: #FFF6CD;
+    --ct-ink: #20252A;
+    --ct-rail: #1C2126;
+    --ct-canvas: #F2F4F1;
+    --ct-surface: #FFFFFF;
+    --ct-muted: #EEF0ED;
+    --ct-border: #DDE1DE;
+    --ct-text-secondary: #626D71;
+    --ct-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+    --ct-normal: #14765A;
+    --ct-warning: #A85A16;
+    --ct-critical: #B52D3D;
+    --ct-info: #286395;
+    --ct-unknown: #64748B;
+
+    --ct-route-l033: #2872AB;
+    --ct-route-l082: #17836F;
+    --ct-route-l139: #8153A6;
+  }
+
+  html {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 14px;
+    color: var(--ct-ink);
+    background-color: var(--ct-canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  [dir="rtl"] {
+    font-family: 'Noto Sans Arabic', 'Plus Jakarta Sans', sans-serif;
+  }
+
+  .font-mono-tabular {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Custom slim scrollbars for dense dispatch tables & drawers */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(155, 162, 152, 0.45);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(98, 109, 113, 0.65);
+  }
+}
+
+/* Architectural frosted glass & studio elevation primitives */
+.ct-canvas-backdrop {
+  background-color: #F4F5F2;
+  background-image:
+    radial-gradient(at 8% 4%, rgba(245, 196, 0, 0.05) 0px, transparent 38%),
+    radial-gradient(at 92% 10%, rgba(40, 114, 171, 0.04) 0px, transparent 42%);
+}
+
+.ct-glass {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid rgba(28, 33, 38, 0.08);
+  box-shadow:
+    0 1px 2px rgba(24, 31, 36, 0.03),
+    0 10px 28px -12px rgba(24, 31, 36, 0.08);
+}
+
+.ct-glass-subtle {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(28, 33, 38, 0.08);
+}
+
+.ct-glass-dark {
+  background: #1C2126;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+@keyframes ct-halo-ring {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.ct-live-halo {
+  animation: ct-halo-ring 2.2s var(--ct-ease) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* MapLibre popup & attribution tweaks for rounded glass workbench */
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+  background-color: rgba(255, 255, 255, 0.76) !important;
+  backdrop-filter: blur(8px);
+  color: #4D565A !important;
+  border-radius: 10px 0 0 0 !important;
+  padding: 2px 8px !important;
+}

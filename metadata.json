@@ -1,0 +1,6 @@
+{
+  "name": "CasaTransit",
+  "description": "Prototype académique d'exploitation, de planification et d'aide à la décision pour le réseau de bus urbains de Casablanca.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
